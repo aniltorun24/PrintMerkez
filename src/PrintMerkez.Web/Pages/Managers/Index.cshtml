@@ -1,5 +1,199 @@
 @page "{id:int?}"
 @model PrintMerkez.Web.Pages.Managers.IndexModel
-@{ViewData["Title"]="Yönetici atamaları";}
-<div class="page-heading"><div><div class="eyebrow">BİLDİRİM YÖNLENDİRMESİ</div><h1>Yönetici atamaları</h1><p>Her departman ve lokasyon birleşimi için bildirimi alacak yöneticiyi belirleyin.</p></div></div><p class="explanation">Kullanıcının bağlı olduğu lokasyon esas alınır; baskıyı yaptığı yazıcının lokasyonundan yönetici tahmin edilmez. Kullanıcılar ekranında yöneticinin rolünü, e-postasını ve organizasyonunu önce tanımlayın.</p>
-<div class="management-grid"><section class="panel"><div class="panel-heading"><h2>Atamalar</h2><span class="help">En fazla 500 kayıt</span></div><div class="table-scroll"><table><thead><tr><th>Departman / lokasyon</th><th>Yönetici / e-posta</th><th>Durum</th><th></th></tr></thead><tbody>@if(Model.Assignments.Count==0){<tr><td colspan="4" class="empty">Henüz yönetici ataması yok.</td></tr>}@foreach(var a in Model.Assignments){<tr><td>@a.Department.Name<small>@a.Location.Name</small></td><td>@a.ManagerUser.DisplayName<small>@(a.ManagerUser.Email??"E-posta eksik")</small></td><td>@(a.IsActive?"Aktif":"Kapalı")</td><td><a asp-route-id="@a.Id">Düzenle</a></td></tr>}</tbody></table></div></section><form method="post" class="panel padded"><h2>@(Model.EditingId.HasValue?"Atamayı düzenle":"Yönetici ata")</h2><div asp-validation-summary="All"></div><div class="field"><label asp-for="Input.DepartmentId">Departman</label><select asp-for="Input.DepartmentId"><option value="0">Seçin</option>@foreach(var d in Model.Departments){<option value="@d.Id">@d.Name</option>}</select></div><div class="field"><label asp-for="Input.LocationId">Lokasyon</label><select asp-for="Input.LocationId"><option value="0">Seçin</option>@foreach(var l in Model.Locations){<option value="@l.Id">@l.Name</option>}</select></div><div class="field"><label asp-for="Input.ManagerUserId">Bildirimi alacak yönetici</label><select asp-for="Input.ManagerUserId"><option value="0">Seçin</option>@foreach(var u in Model.Managers){<option value="@u.Id">@u.DisplayName (@u.Account)</option>}</select></div><label class="checkbox"><input asp-for="Input.IsActive"/> Aktif atama</label><div class="actions"><button class="button">Kaydet</button><a asp-route-id="">Yeni atama</a></div></form></div>
+@{
+    ViewData["Title"] = "Yönetici atamaları";
+}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">BİLDİRİM YÖNLENDİRMESİ</div>
+        <h1>Yönetici atamaları</h1>
+        <p>Her departman ve lokasyon birleşimi için bildirimi alacak yöneticiyi belirleyin.</p>
+    </div>
+</div>
+<p class="explanation">
+    Önce lokasyonu seçin; yalnızca o lokasyona bağlı aktif kullanıcı bulunan departmanlar listelenir.
+    Ardından departmanı seçtiğinizde o birimdeki aktif kullanıcılar gösterilir.
+    Bildirim alacak kişinin geçerli bir e-posta adresi olmalıdır.
+    Atama kaydedildiğinde kullanıcının bildirim rolü Yönetici yapılır; bu rol oturum açma yetkisi vermez.
+</p>
+<div class="management-grid">
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>Atamalar</h2><span class="help">En fazla 500 kayıt</span>
+        </div>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr><th>Departman / lokasyon</th><th>Yönetici / e-posta</th><th>Durum</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @if (Model.Assignments.Count == 0)
+                    {
+                        <tr><td colspan="4" class="empty">Henüz yönetici ataması yok.</td></tr>
+                    }
+                    @foreach (var a in Model.Assignments)
+                    {
+                        <tr>
+                            <td>@a.Department.Name<small>@a.Location.Name</small></td>
+                            <td>@a.ManagerUser.DisplayName<small>@(a.ManagerUser.Email ?? "E-posta eksik")</small></td>
+                            <td>@(a.IsActive ? "Aktif" : "Kapalı")</td>
+                            <td><a asp-route-id="@a.Id">Düzenle</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <form method="post" class="panel padded">
+        <h2>@(Model.EditingId.HasValue ? "Atamayı düzenle" : "Yönetici ata")</h2>
+        <div asp-validation-summary="All"></div>
+        <div class="field">
+            <label asp-for="Input.LocationId">Lokasyon</label>
+            <select asp-for="Input.LocationId">
+                <option value="0">Lokasyon seçin</option>
+                @foreach (var l in Model.Locations)
+                {
+                    <option value="@l.Id">@l.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label asp-for="Input.DepartmentId">Departman</label>
+            <select asp-for="Input.DepartmentId">
+                <option value="0">Önce lokasyon seçin</option>
+                @foreach (var d in Model.Departments)
+                {
+                    <option value="@d.Id">@d.Name</option>
+                }
+            </select>
+            <p id="department-help" class="help" role="status" aria-live="polite">Önce lokasyon seçin.</p>
+        </div>
+        <div class="field">
+            <label asp-for="Input.ManagerUserId">Bildirimi alacak yönetici</label>
+            <select asp-for="Input.ManagerUserId">
+                <option value="0">Önce lokasyon ve departman seçin</option>
+                @foreach (var u in Model.Managers)
+                {
+                    var emailValid = PrintMerkez.Core.NotificationLabels.IsEmail(u.Email);
+                    <option value="@u.Id"
+                            data-department-id="@u.DepartmentId"
+                            data-location-id="@u.LocationId"
+                            disabled="@(!emailValid)">@u.DisplayName (@u.Account) @(emailValid ? "" : "— e-posta eksik/geçersiz")</option>
+                }
+            </select>
+            <p id="recipient-help" class="help" role="status" aria-live="polite">
+                Önce lokasyon ve departman seçin.
+            </p>
+        </div>
+        <label class="checkbox"><input asp-for="Input.IsActive" /> Aktif atama</label>
+        <div class="actions">
+            <button class="button">Kaydet</button>
+            <a asp-route-id="">Yeni atama</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    (() => {
+        'use strict';
+        const location = document.getElementById('Input_LocationId');
+        const department = document.getElementById('Input_DepartmentId');
+        const recipient = document.getElementById('Input_ManagerUserId');
+        const departmentHelp = document.getElementById('department-help');
+        const recipientHelp = document.getElementById('recipient-help');
+        if (!location || !department || !recipient || !departmentHelp || !recipientHelp) return;
+
+        // Tek bir konumdaki aktif kullanicilardan o konumun departmanlarini belirle.
+        // Boylece farkli AVM'lerde kullanilan departman adlari birbiriyle karismaz.
+        const allDepartments = Array.from(department.options)
+            .filter(option => option.value !== '0')
+            .map(option => option.cloneNode(true));
+        const allRecipients = Array.from(recipient.options)
+            .filter(option => option.value !== '0')
+            .map(option => option.cloneNode(true));
+
+        // Duzenleme ekraninda kaydedilmis degerleri sayfa acildiginda koru.
+        const initialLocationId = location.value;
+        const initialDepartmentId = department.value;
+        const departmentsByLocation = new Map();
+        for (const option of allRecipients) {
+            const locationId = option.dataset.locationId;
+            const departmentId = option.dataset.departmentId;
+            if (!locationId || !departmentId) continue;
+            if (!departmentsByLocation.has(locationId)) {
+                departmentsByLocation.set(locationId, new Set());
+            }
+            departmentsByLocation.get(locationId).add(departmentId);
+        }
+
+        function refreshRecipients(preserveSelection = true) {
+            const previousValue = preserveSelection ? recipient.value : '0';
+            const ready = location.value !== '0' && department.value !== '0';
+            const filtered = ready
+                ? allRecipients.filter(option =>
+                    option.dataset.locationId === location.value &&
+                    option.dataset.departmentId === department.value)
+                : [];
+            const selectable = filtered.filter(option => !option.disabled);
+
+            const placeholder = new Option(
+                !ready ? 'Önce lokasyon ve departman seçin'
+                    : selectable.length ? 'Kullanıcı seçin' : 'Uygun kullanıcı bulunamadı',
+                '0');
+            recipient.replaceChildren(placeholder, ...filtered.map(option => option.cloneNode(true)));
+            recipient.disabled = !ready || selectable.length === 0;
+            recipient.value = selectable.some(option => option.value === previousValue) ? previousValue : '0';
+
+            if (!ready) {
+                recipientHelp.textContent = 'Önce lokasyon ve departman seçin.';
+            } else if (filtered.length === 0) {
+                recipientHelp.textContent = 'Bu departman ve lokasyona bağlı aktif kullanıcı yok. Kullanıcılar ekranında eşleştirme yapın.';
+            } else if (selectable.length === 0) {
+                recipientHelp.textContent = 'Bu birimdeki kullanıcıların geçerli e-posta adresi yok. Kullanıcılar ekranından e-posta tanımlayın.';
+            } else {
+                recipientHelp.textContent = `${selectable.length} uygun kullanıcı bulundu.` +
+                    (filtered.length > selectable.length ? ' E-posta adresi eksik/geçersiz olanlar seçilemez.' : '');
+            }
+        }
+
+        function refreshDepartments(preserveSelection = true) {
+            const previousValue = preserveSelection ? department.value : '0';
+            const ready = location.value !== '0';
+            const availableIds = departmentsByLocation.get(location.value) || new Set();
+
+            // Tarihsel bir atama duzenleniyorsa ve artik o birimde aktif kullanici yoksa,
+            // mevcut departman sadece ilk lokasyonda duzenleme amaciyla korunur.
+            const keepPreviousAssignment = preserveSelection &&
+                location.value === initialLocationId &&
+                previousValue === initialDepartmentId &&
+                initialDepartmentId !== '0';
+            const filtered = ready
+                ? allDepartments.filter(option =>
+                    availableIds.has(option.value) ||
+                    (keepPreviousAssignment && option.value === initialDepartmentId))
+                : [];
+
+            const placeholder = new Option(
+                !ready ? 'Önce lokasyon seçin'
+                    : filtered.length ? 'Departman seçin' : 'Bu lokasyonda departman bulunamadı',
+                '0');
+            department.replaceChildren(placeholder, ...filtered.map(option => option.cloneNode(true)));
+            department.disabled = !ready || filtered.length === 0;
+            department.value = filtered.some(option => option.value === previousValue) ? previousValue : '0';
+
+            if (!ready) {
+                departmentHelp.textContent = 'Önce lokasyon seçin.';
+            } else if (availableIds.size === 0) {
+                departmentHelp.textContent = 'Bu lokasyona bağlı aktif kullanıcı bulunamadı. Kullanıcılar ekranından lokasyon ve departman eşleştirmelerini kontrol edin.';
+            } else {
+                departmentHelp.textContent = `Bu lokasyonda ${availableIds.size} departman bulundu.`;
+            }
+            refreshRecipients(preserveSelection && department.value === previousValue);
+        }
+
+        location.addEventListener('change', () => refreshDepartments(false));
+        department.addEventListener('change', () => refreshRecipients(false));
+        refreshDepartments(true);
+    })();
+</script>
