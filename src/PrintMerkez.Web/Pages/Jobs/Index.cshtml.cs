@@ -1,9 +1,9 @@
-using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using PrintMerkez.Core;
 using PrintMerkez.Web.Data;
+using PrintMerkez.Web.Services;
 namespace PrintMerkez.Web.Pages.Jobs;
 public class IndexModel(PrintDbContext db) : PageModel
 {
@@ -51,22 +51,24 @@ public class IndexModel(PrintDbContext db) : PageModel
         PageNumber = Math.Clamp(PageNumber,1,TotalPages);
         Jobs = await query.OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id).Skip((PageNumber-1)*25).Take(25).ToListAsync();
     }
-    public async Task<IActionResult> OnGetExportAsync()
+    public async Task<IActionResult> OnGetExportAsync(string format = "csv")
     {
+        format = format.ToLowerInvariant();
+        if (format is not ("csv" or "xlsx")) return BadRequest("Geçersiz dosya türü.");
         ValidateFilters();
         if (!ModelState.IsValid) return BadRequest("Filtreler geçersiz.");
         var query = Filter();
         if (await query.CountAsync() > 5000) return BadRequest("Dışa aktarım için filtreleri daraltın. Sınır 5.000 kayıt.");
         var records = await query.OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id).ToListAsync();
-        var csv = new StringBuilder("Kullanıcı;Zaman (Türkiye);Yazıcı;Lokasyon;Toplam baskı yüzü;Windows belge sayfası;Kopya;Baskı rengi;Durum;Kaynak;Ad soyad;Departman;Hesaplanan tutar (TL);Maliyet durumu;Windows renk talebi\r\n");
-        foreach (var j in records)
-            csv.AppendLine(string.Join(';', new[] { j.Account, j.LocalTime().ToString("yyyy-MM-dd HH:mm:ss"), j.Printer.Name, j.Location.Name, j.Impressions?.ToString() ?? "Doğrulanmadı", j.ReportedDocumentPages?.ToString() ?? "Bilinmiyor", j.Copies?.ToString() ?? "Bilinmiyor", j.Color.Display(), j.Status.Display(), j.Source == EventSource.Simulation ? "Simülasyon" : "Windows", j.UserDisplayName ?? "Eşleşmedi", j.DepartmentName ?? "Eşleşmedi", j.CostKurus.HasValue ? (j.CostKurus.Value / 100m).ToString("F2") : "Hesaplanmadı", PrintMerkez.Web.Services.CostCalculator.Label(j.CostState), j.RequestedColor.Display() }.Select(CsvCell)));
-        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "baski-kayitlari.csv");
-    }
-    private static string CsvCell(string s)
-    {
-        // Escape spreadsheet formulas as well as CSV delimiters and quotes.
-        if (s.Length > 0 && "=+-@\t\r\n".Contains(s.TrimStart().FirstOrDefault())) s = "'" + s;
-        return "\"" + s.Replace("\"", "\"\"") + "\"";
+        var table = new ExportTable("Baskı geçmişi",
+            ["Kullanıcı", "Zaman (Türkiye)", "Yazıcı", "Lokasyon", "Toplam baskı yüzü", "Windows belge sayfası", "Kopya", "Baskı rengi", "Durum", "Kaynak", "Ad soyad", "Departman", "Hesaplanan tutar (TL)", "Maliyet durumu", "Windows renk talebi"],
+            records.Select(j => new object?[] { j.Account, j.LocalTime().ToString("yyyy-MM-dd HH:mm:ss"), j.Printer.Name, j.Location.Name,
+                (object?)j.Impressions ?? "Doğrulanmadı", (object?)j.ReportedDocumentPages ?? "Bilinmiyor", (object?)j.Copies ?? "Bilinmiyor",
+                j.Color.Display(), j.Status.Display(), j.Source == EventSource.Simulation ? "Simülasyon" : "Windows", j.UserDisplayName ?? "Eşleşmedi",
+                j.DepartmentName ?? "Eşleşmedi", j.CostKurus.HasValue ? j.CostKurus.Value / 100m : (object)"Hesaplanmadı",
+                CostCalculator.Label(j.CostState), j.RequestedColor.Display() }), [12]);
+        return format == "xlsx"
+            ? File(TabularExport.Xlsx(table), TabularExport.XlsxContentType, "baski-kayitlari.xlsx")
+            : File(TabularExport.Csv(table), "text/csv; charset=utf-8", "baski-kayitlari.csv");
     }
 }

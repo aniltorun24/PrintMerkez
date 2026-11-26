@@ -1,0 +1,9 @@
+@model PrintMerkez.Web.Pages.Reports.IndexModel
+<section class="stats report-stats" aria-label="Dönem toplamları">
+<article><div class="stat-label">Baskı işi</div><div class="stat-value">@Model.Jobs.ToString("N0")</div><div class="stat-note">Tüm iş durumları</div></article>
+<article><div class="stat-label">Doğrulanmış baskı yüzü</div><div class="stat-value">@Model.Impressions.ToString("N0")</div><div class="stat-note">@Model.UnknownCounts.ToString("N0") tamamlanan işte adet doğrulanmadı</div></article>
+<article><div class="stat-label">Hesaplanan tutar</div><div class="stat-value report-cost">@(Model.CostKurus.HasValue ? (Model.CostKurus.Value / 100m).ToString("N2") + " ₺" : "—")</div><div class="stat-note">@Model.PricedJobs.ToString("N0") iş hesaplandı · @Model.MissingCosts.ToString("N0") tamamlanan işte maliyet eksik</div></article>
+</section>
+<p class="explanation">Toplam baskı yüzü kopyaları içerir; kopyayla tekrar çarpılmaz. İptal edilen ve hatalı işler kullanım adedine katılmaz. Eksik adet veya maliyet sıfır kabul edilmez; gösterilen toplamlar kısmi olabilir. Kuyruk tamamlanması fiziksel teslim kanıtı değildir. Departmanlar baskı anındaki kayda göre gruplanır; geçmişte eşleşmemiş kayıtlar ayrı gösterilir.</p>
+<section class="panel report-panel"><div class="panel-heading"><div><h2>Departman bazında özet</h2><p>Seçilen tarih, lokasyon ve kaynak</p></div></div><partial name="_ReportSummary" model="Model.Departments" /></section>
+<section class="panel report-panel"><div class="panel-heading"><div><h2>Yazıcı bazında özet</h2><p>Seçilen tarih, lokasyon ve kaynak</p></div></div><partial name="_ReportSummary" model="Model.Printers" /></section>

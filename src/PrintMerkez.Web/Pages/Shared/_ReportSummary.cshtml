@@ -1,0 +1,8 @@
+@model IReadOnlyList<PrintMerkez.Web.Pages.Reports.IndexModel.SummaryRow>
+<div class="table-scroll"><table><thead><tr><th>Grup</th><th>İş sayısı</th><th>Doğrulanmış baskı yüzü</th><th>Adedi doğrulanmamış iş</th><th>Hesaplanan tutar</th><th>Maliyeti hesaplanan iş</th><th>Maliyeti eksik iş</th></tr></thead><tbody>
+@if (Model.Count == 0){<tr><td colspan="7" class="empty">Bu koşullara uygun baskı kaydı yok.</td></tr>}
+@foreach (var row in Model)
+{
+<tr><th scope="row">@row.Name @if(row.PrinterId.HasValue){<small>Yazıcı #@row.PrinterId</small>}</th><td>@row.Jobs.ToString("N0")</td><td>@row.Impressions.ToString("N0")</td><td>@row.UnknownCounts.ToString("N0")</td><td>@(row.CostKurus.HasValue ? (row.CostKurus.Value / 100m).ToString("N2") + " ₺" : "—")</td><td>@row.PricedJobs.ToString("N0")</td><td>@row.MissingCosts.ToString("N0")</td></tr>
+}
+</tbody></table></div>

@@ -71,7 +71,8 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddOutputCache(options => options.AddPolicy("LiveSnapshots", policy => policy
     .With(context => context.HttpContext.Request.Query["handler"] == "Live"
-        && (context.HttpContext.Request.Path == "/" || context.HttpContext.Request.Path == "/Jobs"))
+        && (context.HttpContext.Request.Path == "/" || context.HttpContext.Request.Path == "/Jobs"
+            || context.HttpContext.Request.Path == "/Reports"))
     .Expire(TimeSpan.FromSeconds(2)).SetVaryByQuery("*")));
 builder.Services.AddScoped<IUsageMailSender, UsageMailSender>();
 builder.Services.AddScoped<NotificationProcessor>();

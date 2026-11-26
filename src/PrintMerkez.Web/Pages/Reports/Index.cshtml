@@ -1,0 +1,27 @@
+@page
+@model PrintMerkez.Web.Pages.Reports.IndexModel
+@{ ViewData["Title"] = "Baskı / maliyet raporları"; }
+<div class="page-heading"><div><div class="eyebrow">DÖNEMSEL ÖZETLER</div><h1>Baskı / maliyet raporları</h1><p>Seçtiğiniz dönemin departman ve yazıcı bazındaki kullanımını karşılaştırın.</p></div>
+<form method="get" class="export-controls" aria-label="Baskı ve maliyet özetlerini dışa aktar">
+<input type="hidden" name="handler" value="Export" />
+<input type="hidden" name="From" value="@Model.From.ToString("yyyy-MM-dd")" />
+<input type="hidden" name="To" value="@Model.To.ToString("yyyy-MM-dd")" />
+<input type="hidden" name="LocationId" value="@Model.LocationId" />
+<input type="hidden" name="Source" value="@Model.Source" />
+<label for="report-export-format">CSV / XLSX<select id="report-export-format" name="format"><option value="csv">CSV</option><option value="xlsx">XLSX (Excel)</option></select></label>
+<button class="button secondary" type="submit">İndir</button></form></div>
+<form method="get"><div asp-validation-summary="All"></div><div class="filters">
+<label>Başlangıç<input asp-for="From" type="date" asp-format="{0:yyyy-MM-dd}" /></label>
+<label>Bitiş<input asp-for="To" type="date" asp-format="{0:yyyy-MM-dd}" /></label>
+<label>Lokasyon<select asp-for="LocationId"><option value="">Tümü</option>@foreach(var location in Model.Locations){<option value="@location.Id">@location.Name</option>}</select></label>
+<label>Kaynak<select asp-for="Source"><option value="">Tümü (simülasyon dahil)</option><option value="WindowsPrintService">Windows</option><option value="Simulation">Simülasyon</option></select></label>
+<button type="submit" class="button">Raporu göster</button><a class="button secondary" asp-page="Index">Bu ay</a>
+</div></form>
+@if (ViewData.ModelState.IsValid)
+{
+<p class="explanation">@Model.From.ToString("dd.MM.yyyy") – @Model.To.ToString("dd.MM.yyyy") · Türkiye saati, bitiş günü dahil · @(Model.Source is null ? "Tüm kaynaklar (simülasyon dahil)" : Model.Source == PrintMerkez.Core.EventSource.WindowsPrintService ? "Windows kayıtları" : "Simülasyon kayıtları"). Yeni kayıtlar geldiğinde özetler otomatik güncellenir.</p>
+<partial name="_LiveToolbar" />
+<div data-live-region><partial name="_ReportLive" model="Model" /></div>
+}
+
+@section Scripts { <script src="~/js/live-updates.js" asp-append-version="true" defer></script> }

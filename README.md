@@ -1,5 +1,7 @@
 # PrintMerkez
 
+Raporlama: [Departman/yazıcı özetleri ve CSV/XLSX indirme](docs/baski-maliyet-raporlari.md).
+
 Kullanıcı yönetimi: [Ayrı düzenleme sayfası ve silme](docs/kullanici-duzenleme-silme.md).
 
 AD rehberi: [Kullanıcı aktarımı ve eşleştirme kuralları](docs/ad-kullanici-aktarimi.md).

@@ -1,7 +1,15 @@
 @page
 @model PrintMerkez.Web.Pages.Jobs.IndexModel
 @{ ViewData["Title"] = "Baskı geçmişi"; }
-<div class="page-heading"><div><div class="eyebrow">BASKI HAREKETLERİ</div><h1>Baskı geçmişi</h1><p>Bildirilmiş olayları inceleyin ve filtreleyerek dışa aktarın.</p></div><a class="button secondary" asp-page-handler="Export" asp-route-Search="@Model.Search" asp-route-LocationId="@Model.LocationId" asp-route-From="@(Model.From?.ToString("yyyy-MM-dd"))" asp-route-To="@(Model.To?.ToString("yyyy-MM-dd"))" asp-route-Source="@Model.Source">CSV indir</a></div>
+<div class="page-heading"><div><div class="eyebrow">BASKI HAREKETLERİ</div><h1>Baskı geçmişi</h1><p>Bildirilmiş olayları inceleyin ve filtreleyerek dışa aktarın.</p></div><form method="get" class="export-controls" aria-label="Baskı geçmişini dışa aktar">
+<input type="hidden" name="handler" value="Export" />
+<input type="hidden" name="Search" value="@Model.Search" />
+<input type="hidden" name="LocationId" value="@Model.LocationId" />
+<input type="hidden" name="From" value="@(Model.From?.ToString("yyyy-MM-dd"))" />
+<input type="hidden" name="To" value="@(Model.To?.ToString("yyyy-MM-dd"))" />
+<input type="hidden" name="Source" value="@Model.Source" />
+<label for="jobs-export-format">CSV / XLSX<select id="jobs-export-format" name="format"><option value="csv">CSV</option><option value="xlsx">XLSX (Excel)</option></select></label>
+<button class="button secondary" type="submit">İndir</button></form></div>
 <p class="explanation">Windows belge sayfası kopyalar dahil toplam çıktı değildir. Örneğin 1 sayfanın 3 kopyası 3 baskı yüzüdür; kopya bilgisi güvenilir alınamıyorsa toplam doğrulanmadı olarak gösterilir ve aylık adede katılmaz. Kuyruğun tamamlanması fiziksel teslimi doğrulamaz.</p>
 <p class="explanation">Maliyet, cihazın doğruladığı baskı rengi ve iş zamanında geçerli tarife üzerinden hesaplanır. Windows renk talebi ayrı gösterilir; yazıcının uyguladığı moddan farklı olabilir. Otomatik/karışık renk modu çözümlenemiyorsa fiyat tahmin edilmez.</p>
 <form method="get"><div asp-validation-summary="All"></div><div class="filters">
