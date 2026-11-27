@@ -31,7 +31,8 @@ public class EditModel(PrintDbContext db) : PageModel
     }
     private static string Stamp(DirectoryUser user)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         JsonSerializer.Serialize(new{user.Id,user.Account,user.NormalizedAccount,user.DisplayName,user.DepartmentId,user.LocationId,
-            user.Role,user.Email,user.IsActive,user.AdObjectGuid,Imported=user.AdImportedAtUtc?.Ticks,Deleted=user.DeletedAtUtc?.Ticks}))));
+            user.Role,user.Email,user.IsActive,user.AdObjectGuid,user.AdNameManual,user.AdEmailManual,user.AdDepartmentManual,user.AdLocationManual,
+            Imported=user.AdImportedAtUtc?.Ticks,Deleted=user.DeletedAtUtc?.Ticks}))));
     private void Populate(DirectoryUser user)
     {
         Person=user;ChangeToken=Stamp(user);
@@ -70,6 +71,14 @@ public class EditModel(PrintDbContext db) : PageModel
             if(await db.DirectoryUsers.AnyAsync(u=>u.NormalizedAccount==normalized&&(!id.HasValue||u.Id!=id)))
                 ModelState.AddModelError("Input.Account","Bu hesap kayıtlı veya arşivde; aynı hesap tekrar eklenemez.");
             if(!ModelState.IsValid)return Page();
+            if (user.AdObjectGuid is not null)
+            {
+                await new PrintMerkez.Web.Services.DirectoryImport(db).InitializeOwnershipAsync(user);
+                if (user.DisplayName != Input.DisplayName) user.AdNameManual = true;
+                if (user.Email != Input.Email) user.AdEmailManual = true;
+                if (user.DepartmentId != Input.DepartmentId) user.AdDepartmentManual = true;
+                if (user.LocationId != Input.LocationId) user.AdLocationManual = true;
+            }
             user.Account=Input.Account;user.NormalizedAccount=normalized;user.DisplayName=Input.DisplayName;
             user.DepartmentId=Input.DepartmentId;user.LocationId=Input.LocationId;user.Email=Input.Email;user.Role=Input.Role;user.IsActive=Input.IsActive;
             if(!id.HasValue)db.DirectoryUsers.Add(user);
@@ -79,6 +88,19 @@ public class EditModel(PrintDbContext db) : PageModel
         }
         catch(Exception ex) when(ex is DbUpdateException or SqliteException)
         {ModelState.AddModelError("","Kullanıcı kaydedilemedi. Bilgileri kontrol ederek tekrar deneyin.");return Page();}
+    }
+    public async Task<IActionResult> OnPostUseDirectoryAsync(int id)
+    {
+        ModelState.Clear(); await LoadChoicesAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var user = await db.DirectoryUsers.SingleOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null && u.AdObjectGuid != null);
+        if (user is null) return NotFound();
+        if (ChangeToken != Stamp(user))
+        { Populate(user); Response.StatusCode=409; ModelState.AddModelError("", "Kullanıcı bilgileri değişti. Sayfayı yeniden açın."); return Page(); }
+        user.AdNameManual=false; user.AdEmailManual=false; user.AdDepartmentManual=false; user.AdLocationManual=false; user.AdSyncInitialized=true;
+        await db.SaveChangesAsync(); await transaction.CommitAsync();
+        TempData["Success"]="Ad, e-posta, departman ve lokasyon bir sonraki başarılı senkronizasyonda AD'den güncellenecek. Bildirim rolü ve yönetici atamaları korunur.";
+        return RedirectToPage(new { id, Search, ListPage });
     }
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {

@@ -1,0 +1,11 @@
+@page
+@model PrintMerkez.Web.Pages.DirectorySync.IndexModel
+@{ ViewData["Title"] = "AD senkronizasyonu"; }
+<div class="page-heading"><div><div class="eyebrow">KULLANICI DİZİNİ</div><h1>AD senkronizasyonu</h1><p>trnavm.com kullanıcı bilgilerini düzenli olarak uygulamaya aktarır.</p></div><a class="button secondary" asp-page="/Users/Index">← Kullanıcılar</a></div>
+<p class="explanation">AD yalnızca okunur. Yeni hesaplar eklenir; AD tarafından yönetilen ad, e-posta, departman, lokasyon ve aktiflik bilgileri güncellenir. Elle düzeltilen alanlar, bildirim rolleri ve yönetici atamaları korunur. AD'de artık bulunmayan hesaplar otomatik silinmez; uygulamada sildiğiniz kullanıcılar geri getirilmez. Bu işlem AD ile oturum açma değildir.</p>
+<partial name="_LiveToolbar" />
+<div data-live-region><partial name="_DirectorySyncStatus" model="Model" /></div>
+<section class="panel padded"><h2>Şimdi eşitle</h2><p>Otomatik çalışma aralığı @Model.IntervalMinutes dakika. İsterseniz bir sonraki zamanı beklemeden eşitleme isteyebilirsiniz. Mevcut Windows/servis hesabının AD okuma yetkisi kullanılır; burada AD parolası tutulmaz.</p>
+<form method="post"><button class="button" type="submit" disabled="@(!Model.Enabled)">Şimdi eşitle</button></form>
+<p class="help">Bağlantı veya doğrulama hatasında mevcut kullanıcı verileri korunur ve yaklaşık 5 dakika sonra tekrar denenir. Sonuçlar denetim kayıtlarında da izlenebilir.</p></section>
+@section Scripts { <script src="~/js/live-updates.js" asp-append-version="true" defer></script> }

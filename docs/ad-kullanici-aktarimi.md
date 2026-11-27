@@ -27,7 +27,7 @@ JSON yalnızca git/publish dışında kalan App_Data/directory-import altında t
 Bakım komutu `--Maintenance:ImportDirectoryFile <dosya> --Maintenance:DirectoryImportPreview true` ile ön kontrol verir.
 `false` seçilirse önce veritabanı yedeklenir, tek işlem içinde kayıtlar ve denetim özeti yazılır.
 Yinelenen GUID/hesap veya bozuk alan varsa işlem başlamadan reddedilir; yeniden aktarım yeni kopyalar üretmez.
-AD'de dosyada bulunmayan yerel kullanıcılar silinmez. Zamanlanmış senkronizasyon bu aşamada açılmamıştır.
+AD'de dosyada bulunmayan yerel kullanıcılar silinmez. Bu belge ilk dosya aktarımını açıklar; 26.11.2026 tarihinde [otomatik AD senkronizasyonu](otomatik-ad-senkronizasyonu.md) ayrıca eklenmiştir.
 
 Kullanıcılar ekranı artık 50 kayıtlık sayfalama kullanır; eski 200 kayıt sınırı kaldırılmıştır.
 Kullanıcı detayında kaynak AD departmanı/ofisi ve son aktarım görülebilir. Tüm hesapların uygulamaya giriş yetkisi yoktur.

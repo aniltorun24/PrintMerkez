@@ -1,5 +1,9 @@
 # PrintMerkez
 
+Yazıcı envanterinden [cihaz sağlığı ve SNMP izleme](docs/cihaz-sagligi.md).
+
+AD kullanıcılarını otomatik güncelleme: [Saatlik senkronizasyon ve manuel alanların korunması](docs/otomatik-ad-senkronizasyonu.md).
+
 Raporlama: [Departman/yazıcı özetleri ve CSV/XLSX indirme](docs/baski-maliyet-raporlari.md).
 
 Kullanıcı yönetimi: [Ayrı düzenleme sayfası ve silme](docs/kullanici-duzenleme-silme.md).

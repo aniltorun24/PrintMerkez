@@ -31,6 +31,35 @@ public sealed class DirectoryUser
     [StringLength(256)] public string? AdOffice { get; set; }
     public DateTime? AdImportedAtUtc { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
+    public bool AdSyncInitialized { get; set; }
+    public bool AdNameManual { get; set; }
+    public bool AdEmailManual { get; set; }
+    public bool AdDepartmentManual { get; set; }
+    public bool AdLocationManual { get; set; }
+}
+
+public sealed class DirectorySyncState
+{
+    public int Id { get; set; } = 1;
+    public DateTime? LastAttemptUtc { get; set; }
+    public DateTime? LastSuccessUtc { get; set; }
+    public DateTime? NextAttemptUtc { get; set; }
+    public string? LeaseToken { get; set; }
+    public DateTime? LeaseUntilUtc { get; set; }
+    public string? LastError { get; set; }
+    public string? LastReportJson { get; set; }
+}
+
+public sealed class PrinterHealthSnapshot
+{
+    public int Id { get; set; }
+    public DateTime? LastAttemptUtc { get; set; }
+    public DateTime? LastSuccessUtc { get; set; }
+    public DateTime? NextCheckUtc { get; set; }
+    public DateTime? LeaseUntilUtc { get; set; }
+    public string? Address { get; set; }
+    public string? DataJson { get; set; }
+    public string? Error { get; set; }
 }
 
 // Append-only rate versions. Amounts are integer kurus, never binary floating-point.

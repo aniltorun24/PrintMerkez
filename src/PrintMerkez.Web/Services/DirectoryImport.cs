@@ -34,7 +34,7 @@ public sealed class DirectoryExportUser
 }
 public sealed record DirectoryImportReport(int Read, int Added, int Updated, int SystemSkipped, int Conflicts,
     int MissingDepartment, int MissingLocation, int LocationConflicts, int MissingEmail, int Disabled,
-    int DepartmentsAdded, bool Preview, int ArchivedSkipped = 0);
+    int DepartmentsAdded, bool Preview, int ArchivedSkipped = 0, int Unchanged = 0);
 
 public static class DirectoryOrganization
 {
@@ -124,7 +124,7 @@ public static class DirectoryOrganization
 
 public sealed class DirectoryImport(PrintDbContext db)
 {
-    public async Task<DirectoryImportReport> RunAsync(DirectoryExport export, bool preview, CancellationToken ct=default)
+    public async Task<DirectoryImportReport> RunAsync(DirectoryExport export, bool preview, CancellationToken ct=default, bool synchronize=false)
     {
         if(!export.DomainDns.Equals("trnavm.com",StringComparison.OrdinalIgnoreCase)
             ||!export.DomainNetBios.Equals("TRNAVM",StringComparison.OrdinalIgnoreCase)
@@ -133,6 +133,7 @@ public sealed class DirectoryImport(PrintDbContext db)
         var guids=new HashSet<string>();var sams=new HashSet<string>();
         foreach(var row in export.Users)
         {
+            ct.ThrowIfCancellationRequested();
             if(!Guid.TryParse(row.ObjectGuid,out var guid)||guid==Guid.Empty||!guids.Add(guid.ToString("D"))
                 ||string.IsNullOrWhiteSpace(row.SamAccountName)||row.SamAccountName.Length>160
                 ||row.SamAccountName.Any(char.IsControl)||row.SamAccountName.Contains('\\')
@@ -142,26 +143,40 @@ public sealed class DirectoryImport(PrintDbContext db)
                 ||(string.IsNullOrWhiteSpace(row.DisplayName)?row.Name:row.DisplayName).Length is 0 or >120)
                 throw new InvalidOperationException("AD dosyasında geçersiz veya yinelenen kullanıcı var. Aktarım uygulanmadı.");
         }
+        if (synchronize && preview) throw new InvalidOperationException("Otomatik senkronizasyon önizleme aktarımı değildir.");
+        await using var transaction=preview?null:await db.Database.BeginTransactionAsync(ct);
         var existing=await db.DirectoryUsers.ToListAsync(ct);
+        var byGuid=existing.Where(u=>u.AdObjectGuid is not null).ToDictionary(u=>u.AdObjectGuid!,StringComparer.OrdinalIgnoreCase);
+        var byAccount=existing.ToDictionary(u=>u.NormalizedAccount,StringComparer.OrdinalIgnoreCase);
         var departments=await db.Departments.ToListAsync(ct);
         var locations=await db.Locations.ToListAsync(ct);
         var departmentMap=departments.GroupBy(d=>DirectoryOrganization.Key(DirectoryOrganization.CanonicalDepartment(d.Name)))
             .ToDictionary(g=>g.Key,g=>g.Count()==1?g.Single():null);
         var locationMap=locations.GroupBy(l=>DirectoryOrganization.Key(l.Name)).ToDictionary(g=>g.Key,g=>g.Count()==1?g.Single():null);
-        var added=0;var updated=0;var skipped=0;var archived=0;var conflicts=0;var noDept=0;var noLoc=0;var locationConflicts=0;var noMail=0;var disabled=0;var addedDepartments=new HashSet<string>();
-        await using var transaction=preview?null:await db.Database.BeginTransactionAsync(ct);
+        var added=0;var updated=0;var unchanged=0;var skipped=0;var archived=0;var conflicts=0;var noDept=0;var noLoc=0;var locationConflicts=0;var noMail=0;var disabled=0;var addedDepartments=new HashSet<string>();
+        var legacyIds = synchronize ? existing.Where(u => !u.AdSyncInitialized && u.AdObjectGuid is not null).Select(u => u.Id.ToString()).ToArray() : [];
+        var history = legacyIds.Length == 0 ? [] : await db.AuditEntries.AsNoTracking()
+            .Where(a => a.Entity == nameof(DirectoryUser) && legacyIds.Contains(a.EntityKey) && a.AfterJson != null)
+            .OrderByDescending(a => a.Id).ToListAsync(ct);
         foreach(var row in export.Users)
         {
+            ct.ThrowIfCancellationRequested();
             if(row.CriticalSystem || Regex.IsMatch(row.Sid,@"-(500|501|502)$")
                 ||Regex.IsMatch(row.SamAccountName,@"^(HealthMailbox|SystemMailbox|FederatedEmail|Migration\.|DiscoverySearchMailbox|MSOL_)",RegexOptions.IgnoreCase))
             {skipped++;continue;}
             var guid=Guid.Parse(row.ObjectGuid).ToString("D");var sam=DirectoryUser.Normalize(row.SamAccountName);
             var qualified=export.DomainNetBios.ToUpperInvariant()+"\\"+sam;
-            var candidates=existing.Where(u=>u.AdObjectGuid==guid||u.NormalizedAccount==sam||u.NormalizedAccount==qualified).Distinct().ToArray();
+            var candidates=new[] { byGuid.GetValueOrDefault(guid), byAccount.GetValueOrDefault(sam), byAccount.GetValueOrDefault(qualified) }
+                .Where(u=>u is not null).Cast<DirectoryUser>().Distinct().ToArray();
             if(candidates.Length>1||(candidates.Length==1&&candidates[0].AdObjectGuid is not null&&candidates[0].AdObjectGuid!=guid))
             {conflicts++;continue;}
             var person=candidates.SingleOrDefault();
             if(person?.DeletedAtUtc is not null){archived++;continue;}
+            var before = person is null ? null : Fingerprint(person);
+            if (synchronize && person is not null && !person.AdSyncInitialized)
+                InitializeOwnership(person, history.Where(a => a.EntityKey == person.Id.ToString()),
+                    departments.FirstOrDefault(d => d.Id == person.DepartmentId)?.Name,
+                    locations.FirstOrDefault(l => l.Id == person.LocationId)?.Name);
             var info=DirectoryOrganization.Resolve(row); if(info.Conflict)locationConflicts++;
             Department? department=null; Location? location=null;
             if(info.Department is not null && info.Department.Length<=80)
@@ -180,24 +195,38 @@ public sealed class DirectoryImport(PrintDbContext db)
             var mail=NotificationLabels.IsEmail(row.Email)?row.Email!.Trim():null;
             if(mail is null&&string.IsNullOrWhiteSpace(person?.Email))noMail++;
             if(!row.Enabled)disabled++;
-            if(person is null)added++;else updated++;
-            if(preview)continue;
+            if(preview){if(person is null)added++;else updated++;continue;}
+            var isNew = person is null;
             if(person is null)
             {
-                person=new DirectoryUser{Account=row.SamAccountName.Trim(),NormalizedAccount=sam,Role=OrganizationRole.Employee};
+                person=new DirectoryUser{Account=row.SamAccountName.Trim(),NormalizedAccount=sam,Role=OrganizationRole.Employee,AdSyncInitialized=true};
                 db.DirectoryUsers.Add(person);existing.Add(person);
+                byAccount[sam]=person;
             }
-            person.DisplayName=(string.IsNullOrWhiteSpace(row.DisplayName)?row.Name:row.DisplayName).Trim();
-            if(mail is not null)person.Email=mail;
-            // Filled manual department/location and all notification roles/manager assignments are preserved.
-            if(person.DepartmentId is null&&person.Department is null)person.Department=department;
-            if(person.LocationId is null&&person.Location is null)person.Location=location;
+            if (!synchronize || !person.AdNameManual)
+                person.DisplayName=(string.IsNullOrWhiteSpace(row.DisplayName)?row.Name:row.DisplayName).Trim();
+            if(mail is not null && (!synchronize || !person.AdEmailManual))person.Email=mail;
+            // Missing/ambiguous AD values never erase a known value. Notification roles are never imported.
+            if (synchronize)
+            {
+                if (!person.AdDepartmentManual && department is not null) { person.Department=department; person.DepartmentId=department.Id == 0 ? null : department.Id; }
+                if (!person.AdLocationManual && location is not null) { person.Location=location; person.LocationId=location.Id; }
+            }
+            else
+            {
+                if(person.DepartmentId is null&&person.Department is null)person.Department=department;
+                if(person.LocationId is null&&person.Location is null)person.Location=location;
+            }
             person.IsActive=row.Enabled;
             person.AdObjectGuid=guid;person.AdDomain=export.DomainNetBios.ToUpperInvariant();person.AdSamAccountName=sam;
+            byGuid[guid]=person;
             person.AdDistinguishedName=row.DistinguishedName;person.AdDepartment=row.Department;person.AdOffice=row.Office;
+            if (isNew) added++;
+            else if (!synchronize || before != Fingerprint(person)) updated++;
+            else { unchanged++; continue; }
             person.AdImportedAtUtc=DateTime.UtcNow;
         }
-        var report=new DirectoryImportReport(export.Users.Count,added,updated,skipped,conflicts,noDept,noLoc,locationConflicts,noMail,disabled,addedDepartments.Count,preview,archived);
+        var report=new DirectoryImportReport(export.Users.Count,added,updated,skipped,conflicts,noDept,noLoc,locationConflicts,noMail,disabled,addedDepartments.Count,preview,archived,unchanged);
         if(!preview)
         {
             db.AuditEntries.Add(new AuditEntry{OccurredAtUtc=DateTime.UtcNow,Actor="AD aktarımı / "+export.ExportedBy,
@@ -205,5 +234,49 @@ public sealed class DirectoryImport(PrintDbContext db)
             await db.SaveChangesAsync(ct); await transaction!.CommitAsync(ct);
         }
         return report;
+    }
+
+    private string Fingerprint(DirectoryUser person) => JsonSerializer.Serialize(db.Entry(person).Properties
+        .ToDictionary(p => p.Metadata.Name, p => p.CurrentValue));
+
+    public async Task InitializeOwnershipAsync(DirectoryUser person, CancellationToken ct = default)
+    {
+        if (person.AdSyncInitialized) return;
+        var key = person.Id.ToString();
+        var history = await db.AuditEntries.AsNoTracking().Where(a => a.Entity == nameof(DirectoryUser)
+            && a.EntityKey == key && a.AfterJson != null).OrderByDescending(a => a.Id).ToListAsync(ct);
+        var department = await db.Departments.Where(d => d.Id == person.DepartmentId).Select(d => d.Name).SingleOrDefaultAsync(ct);
+        var location = await db.Locations.Where(l => l.Id == person.LocationId).Select(l => l.Name).SingleOrDefaultAsync(ct);
+        InitializeOwnership(person, history, department, location);
+    }
+
+    // Recover the last imported snapshot from the existing audit history; later manual corrections win.
+    private static void InitializeOwnership(DirectoryUser person, IEnumerable<AuditEntry> history, string? department, string? location)
+    {
+        JsonElement? imported = null;
+        foreach (var entry in history)
+        {
+            using var after = JsonDocument.Parse(entry.AfterJson!);
+            if (!after.RootElement.TryGetProperty(nameof(person.AdImportedAtUtc), out var time) || time.ValueKind == JsonValueKind.Null) continue;
+            using var before = JsonDocument.Parse(entry.BeforeJson ?? "{}");
+            if (!before.RootElement.TryGetProperty(nameof(person.AdImportedAtUtc), out var previous) || previous.ToString() != time.ToString())
+            { imported = after.RootElement.Clone(); break; }
+        }
+        bool Changed(string property, object? current) => imported is null
+            ? current is not null : !imported.Value.TryGetProperty(property, out var original)
+                || original.ToString() != (current?.ToString() ?? "");
+        person.AdNameManual = Changed(nameof(person.DisplayName), person.DisplayName);
+        person.AdEmailManual = Changed(nameof(person.Email), person.Email);
+        person.AdDepartmentManual = Changed(nameof(person.DepartmentId), person.DepartmentId);
+        person.AdLocationManual = Changed(nameof(person.LocationId), person.LocationId);
+        if (person.AdObjectGuid is not null)
+        {
+            var original = DirectoryOrganization.Resolve(new DirectoryExportUser { Department=person.AdDepartment,
+                Office=person.AdOffice, DistinguishedName=person.AdDistinguishedName ?? "" });
+            if (department is not null && DirectoryOrganization.Key(department) != DirectoryOrganization.Key(original.Department ?? ""))
+                person.AdDepartmentManual = true;
+            if (location is not null && location != original.Location) person.AdLocationManual = true;
+        }
+        person.AdSyncInitialized = true;
     }
 }

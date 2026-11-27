@@ -18,6 +18,8 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = args,
     ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null
 });
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+    .AddEnvironmentVariables().AddCommandLine(args);
 var sharedSettings = builder.Configuration["Deployment:SettingsFile"];
 if (!string.IsNullOrWhiteSpace(sharedSettings))
     builder.Configuration.AddJsonFile(sharedSettings, optional: false, reloadOnChange: false)
@@ -69,6 +71,12 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsync("Çok fazla giriş denemesi. Bir dakika sonra tekrar deneyin.", ct);
 });
 builder.Services.AddSingleton<LiveUpdates>();
+builder.Services.AddSingleton<IPrinterHealthReader, SnmpHealthReader>();
+builder.Services.AddScoped<PrinterHealthMonitor>();
+builder.Services.AddHostedService<PrinterHealthWorker>();
+builder.Services.AddSingleton<IAdDirectoryReader, AdDirectoryReader>();
+builder.Services.AddScoped<DirectorySync>();
+builder.Services.AddHostedService<DirectorySyncWorker>();
 builder.Services.AddOutputCache(options => options.AddPolicy("LiveSnapshots", policy => policy
     .With(context => context.HttpContext.Request.Query["handler"] == "Live"
         && (context.HttpContext.Request.Path == "/" || context.HttpContext.Request.Path == "/Jobs"
@@ -100,6 +108,13 @@ if (server)
 builder.Services.AddDbContext<PrintDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("PrintDb")
     ?? $"Data Source={Path.Combine(dataDirectory, "printmerkez.db")}"));
 var app = builder.Build();
+if (builder.Configuration.GetValue("Maintenance:ProbeDirectory", false))
+{
+    var snapshot = await app.Services.GetRequiredService<IAdDirectoryReader>().ReadAsync(CancellationToken.None);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { snapshot.DomainDns, Read=snapshot.Users.Count,
+        Active=snapshot.Users.Count(u => u.Enabled), Disabled=snapshot.Users.Count(u => !u.Enabled), DatabaseChanged=false }));
+    return;
+}
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PrintDbContext>();

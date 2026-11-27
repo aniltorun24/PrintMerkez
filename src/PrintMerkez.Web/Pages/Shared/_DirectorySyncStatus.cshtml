@@ -1,0 +1,11 @@
+@model PrintMerkez.Web.Pages.DirectorySync.IndexModel
+@using SyncPage = PrintMerkez.Web.Pages.DirectorySync.IndexModel
+<section class="panel padded report-panel" aria-label="AD senkronizasyon durumu"><h2>@(!Model.Enabled ? "Bu ortamda otomatik eşitleme kapalı" : Model.Running ? "AD senkronizasyonu devam ediyor" : Model.State?.LastError is not null ? "Son deneme tamamlanamadı" : Model.State?.LastSuccessUtc is not null ? "Son senkronizasyon tamamlandı" : "İlk senkronizasyon bekleniyor")</h2>
+<dl class="sync-times"><div><dt>Son deneme</dt><dd>@SyncPage.Local(Model.State?.LastAttemptUtc)</dd></div><div><dt>Son başarılı eşitleme</dt><dd>@SyncPage.Local(Model.State?.LastSuccessUtc)</dd></div><div><dt>Sonraki deneme</dt><dd>@(Model.Enabled ? SyncPage.Local(Model.State?.NextAttemptUtc) : "Otomatik çalışma kapalı")</dd></div></dl>
+@if(Model.State?.LastError is not null){<p class="explanation" role="alert">@Model.State.LastError</p>}
+@if(Model.Report is not null)
+{
+<h3>Son başarılı aktarımın özeti</h3><p>@Model.Report.Read hesap okundu · @Model.Report.Added yeni kullanıcı · @Model.Report.Updated güncellenen · @Model.Report.Unchanged değişmeyen · @Model.Report.Disabled AD'de pasif · @Model.Report.SystemSkipped sistem hesabı atlandı · @Model.Report.ArchivedSkipped arşivdeki kullanıcı korundu.</p>
+<p class="help">Eksik departman: @Model.Report.MissingDepartment · Eksik lokasyon: @Model.Report.MissingLocation · Eksik e-posta: @Model.Report.MissingEmail · Hesap çakışması: @Model.Report.Conflicts · Lokasyon çelişkisi: @Model.Report.LocationConflicts. Çakışmalı hesaplar otomatik birleştirilmez.</p>
+}
+<p class="help">Tüm zamanlar Türkiye saatidir. Uygulama çalışmıyorsa eşitleme yapılamaz; yeniden başladığında zamanı gelen işlem devam eder.</p></section>

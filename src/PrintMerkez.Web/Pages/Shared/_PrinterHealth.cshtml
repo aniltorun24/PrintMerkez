@@ -1,0 +1,20 @@
+@model PrintMerkez.Web.Pages.Printers.HealthModel
+@using HealthPage = PrintMerkez.Web.Pages.Printers.HealthModel
+@if(!Model.Configured){<div class="notice">Bu yazıcı için sağlık izleme bağlantısı yapılandırılmamış veya envanter IP adresi değişmiş. İzleme erişimi tanımlandığında veriler burada görünecek.</div>}
+<section class="panel padded report-panel"><h2>@(Model.Fresh ? Model.Reading?.Status : Model.Snapshot?.Error is not null ? "Güncel veri alınamıyor" : "Güncel cihaz durumu bekleniyor")</h2>
+<dl class="sync-times"><div><dt>Son kontrol (Türkiye)</dt><dd>@HealthPage.Local(Model.Snapshot?.LastAttemptUtc)</dd></div><div><dt>Son başarılı okuma</dt><dd>@HealthPage.Local(Model.Snapshot?.LastSuccessUtc)</dd></div><div><dt>Veri durumu</dt><dd>@(Model.Fresh ? "Güncel · SNMP v2c" : "Güncel değil")</dd></div></dl>
+@if(Model.Snapshot?.Error is not null){<p role="alert">@Model.Snapshot.Error</p>}
+@if(Model.Reading is not null)
+{
+@if(!Model.Fresh){<p class="explanation">Aşağıdaki bilgiler son başarılı okumaya aittir; mevcut cihaz durumunu göstermeyebilir.</p>}
+<h3>Genel cihaz sayacı</h3><div class="stat-value">@(Model.Reading.Counter?.ToString("N0") ?? "Bilinmiyor")</div><p>@Model.Reading.CounterUnit · Son başarılı okumadaki genel sayaç</p>
+@foreach(var block in new[] { ("Toner ve sarf malzemeleri",Model.Reading.Supplies), ("Kâğıt tepsileri",Model.Reading.Trays), ("Cihaz bildirimleri",Model.Reading.Alerts) })
+{
+<h3>@block.Item1</h3><div class="table-scroll"><table><thead><tr><th>Bilgi</th><th>Değer / açıklama</th></tr></thead><tbody>
+@if(block.Item2.Count==0){<tr><td colspan="2">Bu alan için cihazdan kayıt alınmadı.</td></tr>}
+@foreach(var item in block.Item2){<tr><th scope="row">@item.Name</th><td>@item.Value</td></tr>}
+</tbody></table></div>
+}
+}
+else {<p>Henüz başarılı sağlık okuması yok. Desteklenmeyen veya erişilemeyen alanlar tahmin edilmez.</p>}
+</section>

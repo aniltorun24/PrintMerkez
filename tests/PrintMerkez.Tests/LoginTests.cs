@@ -27,6 +27,8 @@ public sealed class LoginTests
     [InlineData("/Jobs?handler=Export&format=xlsx")]
     [InlineData("/Reports")][InlineData("/Reports?handler=Export&format=csv")]
     [InlineData("/Reports?handler=Export&format=xlsx")]
+    [InlineData("/DirectorySync")]
+    [InlineData("/Printers/Health/1")]
     public async Task AnonymousCannotReadManagementPagesOrExport(string path)
     {
         using var app = new AppFactory(false);
@@ -40,6 +42,8 @@ public sealed class LoginTests
     [Theory]
     [InlineData("/live/events")][InlineData("/Jobs?handler=Live")][InlineData("/?handler=Live")]
     [InlineData("/Reports?handler=Live")]
+    [InlineData("/DirectorySync?handler=Live")]
+    [InlineData("/Printers/Health/1?handler=Live")]
     public async Task AnonymousLiveRequestsReturnUnauthorized(string path)
     {
         using var app = new AppFactory(false);

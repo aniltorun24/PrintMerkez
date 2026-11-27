@@ -13,9 +13,14 @@
     <div class="field"><label asp-for="Input.Role">Bildirim rolü</label><select asp-for="Input.Role"><option value="Employee">Çalışan</option><option value="Manager">Yönetici</option></select><p class="help">Bildirim rolü uygulamaya giriş veya kullanıcı yönetimi yetkisi vermez.</p></div>
     <div class="field"><label asp-for="Input.Email">E-posta adresi</label><input asp-for="Input.Email" type="email" /><span asp-validation-for="Input.Email"></span><p class="help">Yönetici bildirim rolünde zorunludur.</p></div></div>
     <label class="checkbox"><input asp-for="Input.IsActive" /> Aktif kullanıcı</label><p class="help">Pasif işareti yazıcıdan baskı alınmasını engellemez. Geçmiş baskıların bilgileri değiştirilmez.</p>
-    @if(Model.Person?.AdObjectGuid is not null){<p class="help">Bu hesap AD'den aktarılmıştır. Buradaki değişiklikler AD'ye yazılmaz; sonraki aktarım ad, e-posta ve aktiflik bilgisini AD'den güncelleyebilir.</p>}
+    @if(Model.Person?.AdObjectGuid is not null){<p class="help">Bu hesap AD'den aktarılmıştır. Elle değiştirdiğiniz ad, e-posta, departman ve lokasyon sonraki otomatik senkronizasyonlarda korunur. Aktiflik AD'den güncellenir. Bildirim rolü ve yönetici atamaları elle yönetilir; AD'ye yazılmaz.</p>}
     <div class="actions"><button class="button" type="submit">@(Model.Editing?"Değişiklikleri kaydet":"Kullanıcı ekle")</button><a class="button secondary" asp-page="/Users/Index" asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.ListPage">İptal</a></div>
 </form>
+@if(Model.Person?.AdObjectGuid is not null)
+{
+    <section class="panel form-card"><h2>AD alanlarını güncelleme</h2><p>Elle korunan alanlar: @(Model.Person.AdNameManual ? "Ad soyad. " : "")@(Model.Person.AdEmailManual ? "E-posta. " : "")@(Model.Person.AdDepartmentManual ? "Departman. " : "")@(Model.Person.AdLocationManual ? "Lokasyon. " : "")</p><p>Bu düğme elle yapılan alan düzeltmelerinin korumasını kaldırır. Bir sonraki başarılı senkronizasyonda AD'de bulunan bilgiler uygulanır.</p>
+    <form method="post" asp-page-handler="UseDirectory" asp-route-id="@Model.Person.Id"><input type="hidden" name="ChangeToken" value="@Model.ChangeToken" /><button class="button secondary" type="submit">Alanları yeniden AD'den güncelle</button></form></section>
+}
 @if(Model.Editing)
 {
     <section class="panel form-card user-delete-panel" aria-labelledby="delete-user-title"><h2 id="delete-user-title">Kullanıcıyı sil</h2><p>Kullanıcı listeden kaldırılır ve pasif yapılır. Baskı geçmişi ile denetim kayıtları korunur. AD hesabı silinmez; sonraki AD aktarımı bu kaydı yeniden etkinleştirmez.</p>

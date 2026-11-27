@@ -87,9 +87,9 @@ public sealed class LiveUpdateMonitor(LiveUpdates live, IServiceScopeFactory sco
                     using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<PrintDbContext>();
                     await db.Database.OpenConnectionAsync(ct);
                     await using var command = db.Database.GetDbConnection().CreateCommand();
-                    command.CommandText = "SELECT (SELECT COALESCE(MAX(Id),0) FROM Jobs), (SELECT COALESCE(MAX(Id),0) FROM AuditEntries)";
+                    command.CommandText = "SELECT (SELECT COALESCE(MAX(Id),0) FROM Jobs), (SELECT COALESCE(MAX(Id),0) FROM AuditEntries), (SELECT COALESCE(MAX(LastAttemptUtc),'') FROM PrinterHealthSnapshots), (SELECT COALESCE(MAX(NextCheckUtc),'') FROM PrinterHealthSnapshots)";
                     await using var reader = await command.ExecuteReaderAsync(ct); await reader.ReadAsync(ct);
-                    var signature = $"{reader.GetInt64(0)}|{reader.GetInt64(1)}|{windows.Current.Error}|{windows.Current.Warning}|{device.Current.Error}";
+                    var signature = $"{reader.GetInt64(0)}|{reader.GetInt64(1)}|{reader.GetString(2)}|{reader.GetString(3)}|{windows.Current.Error}|{windows.Current.Warning}|{device.Current.Error}";
                     if (previous != signature || failed) live.Publish();
                     previous = signature; failed = false;
                 }

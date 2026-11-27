@@ -103,6 +103,38 @@ namespace PrintMerkez.Web.Data.Migrations
                     b.ToTable("Departments");
                 });
 
+            modelBuilder.Entity("PrintMerkez.Core.DirectorySyncState", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LastAttemptUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastReportJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSuccessUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LeaseToken")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NextAttemptUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DirectorySyncStates");
+                });
+
             modelBuilder.Entity("PrintMerkez.Core.DirectoryUser", b =>
                 {
                     b.Property<int>("Id")
@@ -118,6 +150,9 @@ namespace PrintMerkez.Web.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AdDepartmentManual")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("AdDistinguishedName")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
@@ -126,8 +161,17 @@ namespace PrintMerkez.Web.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AdEmailManual")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("AdImportedAtUtc")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("AdLocationManual")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AdNameManual")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("AdObjectGuid")
                         .HasMaxLength(36)
@@ -140,6 +184,9 @@ namespace PrintMerkez.Web.Data.Migrations
                     b.Property<string>("AdSamAccountName")
                         .HasMaxLength(160)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("AdSyncInitialized")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("TEXT");
@@ -371,6 +418,38 @@ namespace PrintMerkez.Web.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Printers");
+                });
+
+            modelBuilder.Entity("PrintMerkez.Core.PrinterHealthSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DataJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastAttemptUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSuccessUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NextCheckUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PrinterHealthSnapshots");
                 });
 
             modelBuilder.Entity("PrintMerkez.Core.UsageAlertPolicy", b =>

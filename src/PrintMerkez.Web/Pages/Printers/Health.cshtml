@@ -1,0 +1,9 @@
+@page "{id:int}"
+@model PrintMerkez.Web.Pages.Printers.HealthModel
+@{ViewData["Title"]="Cihaz sağlığı";}
+<div class="page-heading"><div><div class="eyebrow">YAZICI İZLEME</div><h1>Cihaz sağlığı</h1><p>@Model.Printer.Name · @Model.Printer.Model · @Model.Printer.Location.Name · @Model.Printer.IpAddress</p></div><a class="button secondary" asp-page="Index">← Yazıcı envanteri</a></div>
+<partial name="_LiveToolbar" />
+<div data-live-region><partial name="_PrinterHealth" model="Model" /></div>
+<form method="post"><button class="button" type="submit" disabled="@(!Model.Configured)">Şimdi kontrol et</button></form>
+<p class="explanation">Sağlık verileri yaklaşık dakikada bir doğrudan cihazdan okunur. Ağ yanıtı alınamaması cihazın kapalı olduğunu kesin göstermez. Toner yüzdesi ve tepsi seviyeleri cihaz desteğine bağlıdır; bilinmeyen değerler sıfır kabul edilmez. Genel sayaç uygulamadaki kullanıcı baskı toplamından farklıdır. Bu ekran yazıcı ayarlarını değiştirmez.</p>
+@section Scripts { <script src="~/js/live-updates.js" asp-append-version="true" defer></script> }

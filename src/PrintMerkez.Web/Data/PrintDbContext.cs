@@ -10,6 +10,8 @@ public sealed class PrintDbContext(DbContextOptions<PrintDbContext> options, IHt
     public DbSet<PrintJob> Jobs => Set<PrintJob>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<DirectoryUser> DirectoryUsers => Set<DirectoryUser>();
+    public DbSet<DirectorySyncState> DirectorySyncStates => Set<DirectorySyncState>();
+    public DbSet<PrinterHealthSnapshot> PrinterHealthSnapshots => Set<PrinterHealthSnapshot>();
     public DbSet<CostTariff> Tariffs => Set<CostTariff>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<ManagerAssignment> ManagerAssignments => Set<ManagerAssignment>();

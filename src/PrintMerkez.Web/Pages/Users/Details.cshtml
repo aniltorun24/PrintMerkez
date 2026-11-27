@@ -19,7 +19,7 @@
 {
     <section class="panel padded"><h2>AD bilgileri</h2>
         <p>AD departmanı: @(Model.Person.AdDepartment ?? "Dolu değil") · AD ofisi: @(Model.Person.AdOffice ?? "Dolu değil")</p>
-        <p class="help">Son aktarım: @(Model.Person.AdImportedAtUtc.HasValue ? TimeZoneInfo.ConvertTimeFromUtc(Model.Person.AdImportedAtUtc.Value,PrintMerkez.Web.Services.UserDailyUsage.TurkeyZone).ToString("dd.MM.yyyy HH:mm") : "Bilinmiyor"). Eksik departmanlar uygun OU klasöründen tamamlanır. Yönetici atamaları uygulamadan yapılır.</p>
+        <p class="help">Son AD güncellemesi: @(Model.Person.AdImportedAtUtc.HasValue ? TimeZoneInfo.ConvertTimeFromUtc(Model.Person.AdImportedAtUtc.Value,PrintMerkez.Web.Services.UserDailyUsage.TurkeyZone).ToString("dd.MM.yyyy HH:mm") : "Bilinmiyor"). Değişmeyen bilgilerde bu tarih korunur; son başarılı kontrol AD senkronizasyonu ekranındadır. Eksik departmanlar uygun OU klasöründen tamamlanır. Yönetici atamaları uygulamadan yapılır.</p>
     </section>
 }
 @if (Model.ModelState.IsValid)
