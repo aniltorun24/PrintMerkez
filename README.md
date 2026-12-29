@@ -26,7 +26,7 @@ Güncel özellikler, veri yükseltme ve deneme akışı: [v0.2 kullanım notlar�
 
 İlişkili otomatik test verileri: [Örnek veri paketi](docs/ornek-veri-paketi.md).
 
-Aylık yönetici bildirimleri: [Kullanım, eşleştirme ve SMTP ayarları](docs/aylik-yonetici-bildirimleri.md).
+[Tek baskı işi ve aylık toplam için yönetici bildirimleri ve SMTP ayarları](docs/aylik-yonetici-bildirimleri.md).
 
 Gerçek print server için salt okunur ilk kontrol: [Print server pilotu](docs/print-server-pilotu.md).
 

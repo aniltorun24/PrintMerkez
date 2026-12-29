@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +46,63 @@ public class UsageNotificationTests
             LastRecipient=n.RecipientEmail;var state=results.Length==0?NotificationState.Sent:results[Math.Min(Calls,results.Length-1)];Calls++;return Task.FromResult(new DeliveryResult(state,"test"));
         }
     }
+    [Fact]
+    public async Task PerJobRuleCountsEachCompletedJobOnceAndRoutesToAssignedManager()
+    {
+        using var app = new AppFactory();
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PrintDbContext>();
+        var ids = await Setup(db, threshold: 500);
+        const string url = "/Notifications/Policies";
+        var fields = await Form(client, url, new()
+        {
+            ["Input.Name"] = "Tek seferde baskı", ["Input.Period"] = "PerJob",
+            ["Input.Threshold"] = "10", ["Input.Source"] = "WindowsPrintService", ["Input.IsActive"] = "true"
+        });
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        var rule = await db.UsageAlertPolicies.SingleAsync(p => p.Period == UsagePeriod.PerJob);
+        Assert.Equal(10, rule.Threshold);
+        fields["Input.Name"] = "İkinci kural";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(1, await db.UsageAlertPolicies.CountAsync(p => p.Period == UsagePeriod.PerJob));
+
+        var cancelled = Event(15);
+        cancelled.Status = PrintJobStatus.Cancelled;
+        foreach (var e in new[] { Event(6), Event(5), Event(9), cancelled, Event(12, source: EventSource.Simulation) })
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/print-events", e, Json)).StatusCode);
+        Assert.False(await db.UsageNotifications.AnyAsync());
+
+        var first = Event(10);
+        first.Copies = 10;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/print-events", first, Json)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/print-events", first, Json)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/print-events", Event(11), Json)).StatusCode);
+        await UsageAlertService.ReconcileCurrentAsync(db);
+        var sender = new FakeSender();
+        var processor = new NotificationProcessor(db, sender);
+        Assert.Equal(2, await processor.ProcessBatchAsync());
+        Assert.Equal(0, await processor.ProcessBatchAsync());
+        Assert.Equal(2, sender.Calls);
+        Assert.Equal("manager@example.invalid", sender.LastRecipient);
+        var rows = await db.UsageNotifications.AsNoTracking().OrderBy(n => n.Id).ToListAsync();
+        Assert.Equal(new long[] { 10, 11 }, rows.Select(n => n.TotalImpressions));
+        Assert.Equal(2, rows.Select(n => n.PeriodKey).Distinct().Count());
+        Assert.All(rows, n =>
+        {
+            Assert.Equal(ids.Manager, n.ManagerUserId);
+            Assert.Equal(rule.Id, n.PolicyId);
+            Assert.Equal(NotificationState.Sent, n.State);
+            Assert.Contains($"tek seferde {n.TotalImpressions} baskı yüzü", n.Body);
+            Assert.Contains("Bildirim departmanı", n.Body);
+        });
+
+        var editUrl = $"{url}/{rule.Id}";
+        fields["Input.Period"] = "Monthly";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(editUrl, new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(UsagePeriod.PerJob, (await db.UsageAlertPolicies.AsNoTracking().SingleAsync(p => p.Id == rule.Id)).Period);
+    }
+
     [Fact]
     public async Task StrictMonthlyThresholdDeduplicatesAndDoesNotMultiplyCopies()
     {
@@ -232,6 +290,56 @@ public class UsageNotificationTests
         using var app=new AppFactory();using var client=Client(app);Assert.Equal(HttpStatusCode.OK,(await client.GetAsync(url)).StatusCode);
     }
     [Fact]
+    public async Task AssignmentDeletionNeedsConfirmationAndOnlyRemovesSelectedRouting()
+    {
+        using var app = new AppFactory();
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PrintDbContext>();
+        var ids = await Setup(db);
+        var selected = await db.ManagerAssignments.AsNoTracking().SingleAsync();
+        var other = new ManagerAssignment { DepartmentId = ids.Department, LocationId = 2, ManagerUserId = ids.Manager, IsActive = false };
+        db.ManagerAssignments.Add(other);
+        await db.SaveChangesAsync();
+        await client.PostAsJsonAsync("/api/v1/print-events", Event(11), Json);
+
+        const string url = "/Managers?handler=Delete";
+        var fields = new Dictionary<string, string> {
+            ["assignmentId"] = selected.Id.ToString(), ["managerId"] = ids.Manager.ToString(), ["confirmed"] = "true"
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        await Form(client, "/Managers", fields);
+        fields.Remove("confirmed");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        fields["confirmed"] = "true";
+        fields["managerId"] = ids.User.ToString();
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(2, await db.ManagerAssignments.CountAsync());
+
+        fields["managerId"] = ids.Manager.ToString();
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync(url, new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(other.Id, (await db.ManagerAssignments.AsNoTracking().SingleAsync()).Id);
+        var manager = await db.DirectoryUsers.AsNoTracking().SingleAsync(u => u.Id == ids.Manager);
+        Assert.True(manager.IsActive);
+        Assert.Equal(OrganizationRole.Manager, manager.Role);
+        var audit = await db.AuditEntries.SingleAsync(a => a.Entity == "ManagerAssignment" && a.Action == "Deleted");
+        Assert.Equal(selected.Id.ToString(), audit.EntityKey);
+        Assert.NotNull(audit.BeforeJson);
+        var sender = new FakeSender();
+        await new NotificationProcessor(db, sender).ProcessBatchAsync();
+        Assert.Equal(0, sender.Calls);
+        Assert.Equal(NotificationState.Blocked, (await Row(app)).State);
+
+        var add = await Form(client, "/Managers", new() {
+            ["Input.DepartmentId"] = ids.Department.ToString(), ["Input.LocationId"] = "1",
+            ["Input.ManagerUserId"] = ids.Manager.ToString(), ["Input.IsActive"] = "true"
+        });
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/Managers", new FormUrlEncodedContent(add))).StatusCode);
+        Assert.Equal(2, await db.ManagerAssignments.CountAsync());
+    }
+
+    [Fact]
     public async Task ManagerRoleNeedsEmailAndAssignmentRejectsWrongOrganization()
     {
         using var app=new AppFactory();using var client=Client(app);
@@ -311,6 +419,35 @@ public class UsageNotificationTests
         Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync($"/Notifications?handler=Retry&id={row.Id}",new FormUrlEncodedContent(form))).StatusCode);
         using var verify=app.Services.CreateScope();Assert.Equal(2,await verify.ServiceProvider.GetRequiredService<PrintDbContext>().AuditEntries.CountAsync(a=>a.Entity=="UsageNotification"));
     }
+    [Fact]
+    public async Task LocalSmtpCredentialIsBoundToCurrentSettingsAndNotUsedInPreview()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("PrintMerkez-Mail-");
+        try
+        {
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Mail:Mode"] = "Preview", ["Mail:Host"] = "smtp.example.test", ["Mail:Port"] = "587",
+                ["Mail:Security"] = "StartTls", ["Mail:Username"] = "demo@example.test", ["Mail:From"] = "demo@example.test"
+            }).Build();
+            var sample = Guid.NewGuid().ToString();
+            var encrypted = LocalMailSetup.Protector(root.FullName, config).Protect(sample);
+            Assert.DoesNotContain(sample, encrypted);
+            Assert.Equal(sample, LocalMailSetup.Protector(root.FullName, config).Unprotect(encrypted));
+            config["Mail:Host"] = "different.example.test";
+            var changed = LocalMailSetup.Protector(root.FullName, config);
+            Assert.Throws<System.Security.Cryptography.CryptographicException>(() => changed.Unprotect(encrypted));
+            config["Mail:ProtectedPassword"] = encrypted;
+            var sender = new UsageMailSender(config);
+            var notice = new UsageNotification { Source = EventSource.WindowsPrintService, RecipientEmail = "recipient@example.test" };
+            Assert.Equal(NotificationState.Previewed, (await sender.SendAsync(notice, default)).State);
+            config["Mail:Mode"] = "Smtp";
+            Assert.Equal(NotificationState.Failed, (await sender.SendAsync(notice, default)).State);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task SmtpWithoutStartTlsNeverFallsBackToUnencryptedDelivery()
     {

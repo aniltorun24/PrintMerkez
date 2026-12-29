@@ -180,8 +180,11 @@ public sealed class DeviceCopyTests
         Assert.Equal(futureOnly?(long?)null:45,stored.CostKurus);
     }
 
-    [Fact]
-    public async Task ThreeCopiesFeedMonthlyThresholdOnceAndPreserveDirectorySnapshot()
+    [Theory]
+    [InlineData(UsagePeriod.Monthly, 3, 3, 4)]
+    [InlineData(UsagePeriod.PerJob, 10, 10, 10)]
+    [InlineData(UsagePeriod.PerJob, 10, 11, 11)]
+    public async Task VerifiedCopiesFeedThresholdOnceAndPreserveDirectorySnapshot(UsagePeriod period, int threshold, int copies, int expected)
     {
         using var app=new AppFactory();using var client=app.CreateClient();
         var now=DateTime.UtcNow;
@@ -194,7 +197,7 @@ public sealed class DeviceCopyTests
             var manager=new DirectoryUser{Account="DOMAIN\\manager",NormalizedAccount="DOMAIN\\MANAGER",DisplayName="Manager",DepartmentId=department.Id,LocationId=1,Role=OrganizationRole.Manager,Email="manager@example.invalid"};
             db.DirectoryUsers.AddRange(user,manager);await db.SaveChangesAsync();
             db.ManagerAssignments.Add(new(){DepartmentId=department.Id,LocationId=1,ManagerUserId=manager.Id});
-            db.UsageAlertPolicies.Add(new(){Name="Real monthly limit",Threshold=3,Source=EventSource.WindowsPrintService});
+            db.UsageAlertPolicies.Add(new(){Name="Real limit",Period=period,Threshold=threshold,Source=EventSource.WindowsPrintService});
             var pending=Pending(now);pending.Id=0;pending.EventId="real-copy-job";pending.Server="PRINT01";pending.PrinterId=1;pending.LocationId=1;
             pending.UserDisplayName="Historical name";pending.DepartmentName="Historical department";
             db.Jobs.Add(pending);
@@ -204,17 +207,19 @@ public sealed class DeviceCopyTests
         }
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
             ["DeviceCollector:PrinterId"]="1",["DeviceCollector:Url"]="https://192.0.2.20/"}).Build();
-        using var collector=new DeviceCopyCollector(new FakeDevice(Observed(now)),app.Services.GetRequiredService<IServiceScopeFactory>(),config,new(),NullLogger<DeviceCopyCollector>.Instance);
+        var observed = Observed(now);
+        observed = observed with { Job = observed.Job with { Copies = copies, Impressions = copies } };
+        using var collector=new DeviceCopyCollector(new FakeDevice(observed),app.Services.GetRequiredService<IServiceScopeFactory>(),config,new(),NullLogger<DeviceCopyCollector>.Instance);
         Assert.Equal(1,await collector.PollAsync(default)); Assert.Equal(0,await collector.PollAsync(default));
         using(var scope=app.Services.CreateScope())
         {
             var db=scope.ServiceProvider.GetRequiredService<PrintDbContext>();
             var job=await db.Jobs.SingleAsync(j=>j.EventId=="real-copy-job");
-            Assert.Equal(3,job.Copies);Assert.Equal(3,job.Impressions);Assert.Equal(1,job.ReportedDocumentPages);
+            Assert.Equal(copies,job.Copies);Assert.Equal(copies,job.Impressions);Assert.Equal(1,job.ReportedDocumentPages);
             Assert.NotNull(job.DeviceJobKey);Assert.NotNull(job.CountVerifiedAtUtc);
             Assert.Equal("Historical name",job.UserDisplayName);Assert.Equal("Historical department",job.DepartmentName);
             var notice=Assert.Single(await db.UsageNotifications.ToListAsync());
-            Assert.Equal(4,notice.TotalImpressions);Assert.Equal(NotificationState.Pending,notice.State);
+            Assert.Equal(expected,notice.TotalImpressions);Assert.Equal(NotificationState.Pending,notice.State);
             Assert.Single(await db.AuditEntries.Where(a=>a.Entity=="PrintMeasurement").ToListAsync());
         }
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Jobs"));

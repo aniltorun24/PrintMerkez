@@ -47,7 +47,7 @@ try {
         try {
             $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff')
             $databasePath = Join-Path $webRoot 'App_Data/printmerkez.db'
-            $arguments = @('--contentRoot', ('"'+$webRoot+'"'), '--urls', 'http://127.0.0.1:5180', '--Mail:Mode=Preview',
+            $arguments = @('--contentRoot', ('"'+$webRoot+'"'), '--urls', 'http://127.0.0.1:5180',
                 '--ConnectionStrings:PrintDb', ('"Data Source='+$databasePath+'"'))
             $appProcess = Start-Process -FilePath $appHost -ArgumentList $arguments -WorkingDirectory $webRoot -WindowStyle Hidden `
                 -RedirectStandardOutput (Join-Path $logRoot ('app-'+$runId+'.log')) `

@@ -26,6 +26,18 @@ if (!string.IsNullOrWhiteSpace(sharedSettings))
         .AddEnvironmentVariables().AddCommandLine(args);
 ServerDeployment.Validate(builder.Configuration, builder.Environment);
 var server = ServerDeployment.Enabled(builder.Configuration);
+if (builder.Configuration.GetValue("Maintenance:ConfigureLocalMail", false))
+{
+    if (server || !builder.Environment.IsDevelopment() || !OperatingSystem.IsWindows())
+    {
+        Console.Error.WriteLine("Bu işlem yalnızca yerel Windows geliştirme ortamında kullanılabilir.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    Environment.ExitCode = await LocalMailSetup.ConfigureAsync(builder.Environment.ContentRootPath);
+    return;
+}
 var collectorOnly = server && ServerDeployment.Collector(builder.Configuration);
 if (collectorOnly) builder.Services.AddWindowsService(options => options.ServiceName = "PrintMerkezCollector");
 var culture = CultureInfo.GetCultureInfo("tr-TR");

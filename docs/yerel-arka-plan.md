@@ -43,7 +43,7 @@ Visual Studio ile F5 kullanmadan önce arka planı durdurun. İkisi aynı 5180 p
 Kod değişikliği çalışan yayımlanmış sürüme kendiliğinden geçmez; `install-background.ps1` ile güncellenir.
 Uygulama yayımlanan klasöründen, veri ise mevcut `src/PrintMerkez.Web/App_Data/printmerkez.db` dosyasından
 okunur. Yayın paketine veritabanı, geçmiş kopyaları ve devam dosyaları kopyalanmaz; veriler yerinde korunur.
-API anahtarı komut satırına yazılmaz, dosyadan yalnızca alt sürecin ortamına aktarılır. SMTP önizleme modundadır.
+API anahtarı komut satırına yazılmaz, dosyadan yalnızca alt sürecin ortamına aktarılır. E-posta gönderimi varsayılan olarak önizleme modundadır. [SMTP ayarlarını](aylik-yonetici-bildirimleri.md) yapılandırırsanız arka plan uygulamasını yeniden başlatın.
 
 Durum dosyaları ve işlem logları: `src/PrintMerkez.Web/App_Data/background/`.
 `status.json` süreç kimlikleri ve yeniden başlatma sayısını, `logs/supervisor.log` yaşam döngüsünü,

@@ -67,7 +67,7 @@ public class EditModel(PrintDbContext db) : PageModel
             if(Input.LocationId.HasValue&&!Locations.Any(l=>l.Id==Input.LocationId))ModelState.AddModelError("Input.LocationId","Lokasyon bulunamadı.");
             if(Input.Role==OrganizationRole.Manager&&!NotificationLabels.IsEmail(Input.Email))ModelState.AddModelError("Input.Email","Yönetici için geçerli bir e-posta adresi gerekli.");
             if(id.HasValue&&await db.ManagerAssignments.AnyAsync(a=>a.ManagerUserId==id&&a.IsActive&&(!Input.IsActive||Input.Role!=OrganizationRole.Manager||a.DepartmentId!=Input.DepartmentId||a.LocationId!=Input.LocationId)))
-                ModelState.AddModelError("","Bu kullanıcı aktif yönetici atamasında. Önce ilgili atamayı kapatın veya başka yönetici seçin.");
+                ModelState.AddModelError("","Bu kullanıcı aktif yönetici atamasında. Önce Yönetici atamaları ekranından ilgili atamayı silin.");
             if(await db.DirectoryUsers.AnyAsync(u=>u.NormalizedAccount==normalized&&(!id.HasValue||u.Id!=id)))
                 ModelState.AddModelError("Input.Account","Bu hesap kayıtlı veya arşivde; aynı hesap tekrar eklenemez.");
             if(!ModelState.IsValid)return Page();
@@ -114,7 +114,7 @@ public class EditModel(PrintDbContext db) : PageModel
             if(token!=Stamp(user)){Response.StatusCode=409;ModelState.AddModelError("","Bu kullanıcı bilgileri değişti. Güncel bilgileri kontrol ederek silmeyi yeniden onaylayın.");return Page();}
             if(!ConfirmDelete){ModelState.AddModelError("","Silme işlemini onaylamalısınız.");return Page();}
             if(await db.ManagerAssignments.AnyAsync(a=>a.ManagerUserId==id&&a.IsActive))
-            {ModelState.AddModelError("","Bu kullanıcı aktif yönetici atamasında. Önce atamayı kapatın veya başka yönetici seçin.");return Page();}
+            {ModelState.AddModelError("","Bu kullanıcı aktif yönetici atamasında. Önce Yönetici atamaları ekranından ilgili atamayı silin.");return Page();}
             if(await db.UsageNotifications.AnyAsync(n=>(n.UserId==id||n.ManagerUserId==id)&&n.State==NotificationState.Sending))
             {ModelState.AddModelError("","Bu kullanıcıyla ilgili bildirim işleniyor. Tamamlandıktan sonra tekrar deneyin.");return Page();}
             user.DeletedAtUtc=DateTime.UtcNow;user.IsActive=false;

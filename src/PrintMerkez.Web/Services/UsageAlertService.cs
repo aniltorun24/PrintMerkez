@@ -12,7 +12,7 @@ public sealed record UsageWindow(DateTime StartUtc, DateTime EndUtc, string Key,
         var start = period == UsagePeriod.Monthly ? new DateTime(local.Year,local.Month,1) : local.Date;
         var end = period == UsagePeriod.Monthly ? start.AddMonths(1) : start.AddDays(1);
         var key = period switch { UsagePeriod.Monthly => $"month:{start:yyyy-MM}", UsagePeriod.Daily => $"day:{start:yyyy-MM-dd}", _ => $"job:{jobId}" };
-        var label = period switch { UsagePeriod.Monthly => start.ToString("MM.yyyy"), UsagePeriod.Daily => start.ToString("dd.MM.yyyy"), _ => $"İş #{jobId}" };
+        var label = period switch { UsagePeriod.Monthly => start.ToString("MM.yyyy"), UsagePeriod.Daily => start.ToString("dd.MM.yyyy"), _ => $"İş #{jobId} · {local:dd.MM.yyyy HH:mm:ss} (TSİ)" };
         return new(TimeZoneInfo.ConvertTimeToUtc(start,zone),TimeZoneInfo.ConvertTimeToUtc(end,zone),key,label);
     }
 }
@@ -55,18 +55,19 @@ public static class UsageAlertService
     }
     private static async Task EvaluateAsync(DirectoryUser user,UsageAlertPolicy policy,UsageWindow window,PrintDbContext db,PrintJob? job=null)
     {
+        var perJob = policy.Period == UsagePeriod.PerJob;
+        long total = job?.Impressions ?? 0;
+        if (perJob && total < policy.Threshold) return;
         var exists=await db.UsageNotifications.AnyAsync(n=>n.PolicyId==policy.Id&&n.UserId==user.Id&&n.PeriodKey==window.Key&&n.Source==policy.Source);
         if(exists || db.UsageNotifications.Local.Any(n=>n.PolicyId==policy.Id&&n.UserId==user.Id&&n.PeriodKey==window.Key&&n.Source==policy.Source)) return;
-        long total;
-        if(policy.Period==UsagePeriod.PerJob) total=job?.Impressions??0;
-        else
+        if (!perJob)
         {
-        var aliases=DirectoryAccounts.Aliases(user);
-        total=await db.Jobs.Where(j=>(j.DirectoryUserId==user.Id||(j.DirectoryUserId==null&&aliases.Contains(j.NormalizedAccount)))
-            &&j.Source==policy.Source&&j.Status==PrintJobStatus.QueueCompleted&&j.OccurredAtUtc>=window.StartUtc&&j.OccurredAtUtc<window.EndUtc)
-            .SumAsync(j=>(long?)j.Impressions)??0;
+            var aliases = DirectoryAccounts.Aliases(user);
+            total = await db.Jobs.Where(j => (j.DirectoryUserId == user.Id || (j.DirectoryUserId == null && aliases.Contains(j.NormalizedAccount)))
+                && j.Source == policy.Source && j.Status == PrintJobStatus.QueueCompleted && j.OccurredAtUtc >= window.StartUtc && j.OccurredAtUtc < window.EndUtc)
+                .SumAsync(j => (long?)j.Impressions) ?? 0;
+            if (total <= policy.Threshold) return;
         }
-        if(total<=policy.Threshold) return;
         var resolution=await ManagerResolver.ResolveAsync(user,db);
         var notification=new UsageNotification
         {
@@ -78,9 +79,31 @@ public static class UsageAlertService
             State=resolution.Manager is null?NotificationState.Blocked:NotificationState.Pending,
             LastError=resolution.Reason,CreatedAtUtc=DateTime.UtcNow,NextAttemptAtUtc=DateTime.UtcNow
         };
-        notification.Subject=(policy.Source==EventSource.Simulation?"[SİMÜLASYON] ":"")+"Baskı eşiği aşıldı — "+user.DisplayName.Replace('\r',' ').Replace('\n',' ');
+        var subject = policy.Period == UsagePeriod.PerJob
+            ? $"Tek seferde {total} baskı yüzü — "
+            : "Baskı eşiği aşıldı — ";
+        notification.Subject=(policy.Source==EventSource.Simulation?"[SİMÜLASYON] ":"")+subject+user.DisplayName.Replace('\r',' ').Replace('\n',' ');
         notification.Body=BuildBody(notification);
         db.UsageNotifications.Add(notification);
     }
-    public static string BuildBody(UsageNotification n) => $"Kullanıcı: {n.DisplayName} ({n.Account})\nDepartman: {n.DepartmentName}\nLokasyon: {n.LocationName}\nDönem: {n.PeriodLabel}\nBildirilen toplam baskı yüzü: {n.TotalImpressions}\nUyarı eşiği: {n.Threshold}\n\nBu bir bilgilendirme mesajıdır; baskı engellenmemiştir. Kopyalar toplam adede dahildir. Yalnızca kuyrukta tamamlanan ve adedi bilinen işler sayılır; fiziksel çıktı mutabakatı değildir.";
+    public static string BuildBody(UsageNotification n)
+    {
+        if (n.PeriodKey.StartsWith("job:", StringComparison.Ordinal))
+            return $"""
+                Merhaba,
+
+                {n.DisplayName} ({n.Account}) tek seferde {n.TotalImpressions} baskı yüzü aldı.
+                Bu iş için belirlenen uyarı eşiği {n.Threshold} baskı yüzüdür.
+
+                Departman: {n.DepartmentName}
+                Lokasyon: {n.LocationName}
+                Baskı kaydı: {n.PeriodLabel}
+
+                Kopyalar toplama dahildir. Bu uyarı tamamlanan baskı kaydına göre oluşturuldu.
+                Baskı engellenmedi.
+
+                PrintMerkez
+                """;
+        return $"Kullanıcı: {n.DisplayName} ({n.Account})\nDepartman: {n.DepartmentName}\nLokasyon: {n.LocationName}\nDönem: {n.PeriodLabel}\nBildirilen toplam baskı yüzü: {n.TotalImpressions}\nUyarı eşiği: {n.Threshold}\n\nBu bir bilgilendirme mesajıdır; baskı engellenmemiştir. Kopyalar toplam adede dahildir. Yalnızca kuyrukta tamamlanan ve adedi bilinen işler sayılır; fiziksel çıktı mutabakatı değildir.";
+    }
 }

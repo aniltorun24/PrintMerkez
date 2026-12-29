@@ -1,4 +1,4 @@
-@page "{id:int?}"
+@page
 @model PrintMerkez.Web.Pages.Managers.IndexModel
 @{
     ViewData["Title"] = "Yönetici atamaları";
@@ -16,6 +16,10 @@
     Bildirim alacak kişinin geçerli bir e-posta adresi olmalıdır.
     Atama kaydedildiğinde kullanıcının bildirim rolü Yönetici yapılır; bu rol oturum açma yetkisi vermez.
 </p>
+@if (TempData["AssignmentWarning"] is string warning)
+{
+    <p role="alert" class="explanation">@warning</p>
+}
 <div class="management-grid">
     <section class="panel">
         <div class="panel-heading">
@@ -37,7 +41,13 @@
                             <td>@a.Department.Name<small>@a.Location.Name</small></td>
                             <td>@a.ManagerUser.DisplayName<small>@(a.ManagerUser.Email ?? "E-posta eksik")</small></td>
                             <td>@(a.IsActive ? "Aktif" : "Kapalı")</td>
-                            <td><a asp-route-id="@a.Id">Düzenle</a></td>
+                            <td class="assignment-actions">
+                                <button type="button" class="button danger" aria-haspopup="dialog"
+                                        aria-label="@a.Department.Name / @a.Location.Name atamasını sil"
+                                        data-assignment-id="@a.Id" data-manager-id="@a.ManagerUserId"
+                                        data-manager="@a.ManagerUser.DisplayName"
+                                        data-scope="@a.Department.Name · @a.Location.Name">Sil</button>
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -46,7 +56,7 @@
     </section>
 
     <form method="post" class="panel padded">
-        <h2>@(Model.EditingId.HasValue ? "Atamayı düzenle" : "Yönetici ata")</h2>
+        <h2>Yönetici ata</h2>
         <div asp-validation-summary="All"></div>
         <div class="field">
             <label asp-for="Input.LocationId">Lokasyon</label>
@@ -89,12 +99,42 @@
         <label class="checkbox"><input asp-for="Input.IsActive" /> Aktif atama</label>
         <div class="actions">
             <button class="button">Kaydet</button>
-            <a asp-route-id="">Yeni atama</a>
         </div>
     </form>
 </div>
 
+<dialog id="delete-assignment" class="assignment-dialog" aria-labelledby="delete-title" aria-describedby="delete-details">
+    <form method="post" asp-page-handler="Delete">
+        <h2 id="delete-title">Bu atamayı silmek istediğinize emin misiniz?</h2>
+        <div id="delete-details">
+            <strong id="delete-manager"></strong>
+            <p id="delete-scope"></p>
+            <p>Kullanıcı hesabı ve rolü korunur. Bu birime yeni bir yönetici atanana kadar bildirimler bekler.</p>
+        </div>
+        <input type="hidden" name="assignmentId" />
+        <input type="hidden" name="managerId" />
+        <div class="actions">
+            <button class="button secondary" type="button" id="cancel-delete" autofocus>Vazgeç</button>
+            <button class="button danger" type="submit" name="confirmed" value="true">Evet, sil</button>
+        </div>
+    </form>
+</dialog>
 <script>
+    (() => {
+        const dialog = document.getElementById('delete-assignment');
+        const fields = dialog.querySelector('form').elements;
+        for (const button of document.querySelectorAll('[data-assignment-id]')) {
+            button.addEventListener('click', () => {
+                fields.assignmentId.value = button.dataset.assignmentId;
+                fields.managerId.value = button.dataset.managerId;
+                document.getElementById('delete-manager').textContent = button.dataset.manager;
+                document.getElementById('delete-scope').textContent = button.dataset.scope;
+                dialog.showModal();
+            });
+        }
+        document.getElementById('cancel-delete').addEventListener('click', () => dialog.close());
+    })();
+
     (() => {
         'use strict';
         const location = document.getElementById('Input_LocationId');
@@ -113,9 +153,6 @@
             .filter(option => option.value !== '0')
             .map(option => option.cloneNode(true));
 
-        // Duzenleme ekraninda kaydedilmis degerleri sayfa acildiginda koru.
-        const initialLocationId = location.value;
-        const initialDepartmentId = department.value;
         const departmentsByLocation = new Map();
         for (const option of allRecipients) {
             const locationId = option.dataset.locationId;
@@ -162,16 +199,8 @@
             const ready = location.value !== '0';
             const availableIds = departmentsByLocation.get(location.value) || new Set();
 
-            // Tarihsel bir atama duzenleniyorsa ve artik o birimde aktif kullanici yoksa,
-            // mevcut departman sadece ilk lokasyonda duzenleme amaciyla korunur.
-            const keepPreviousAssignment = preserveSelection &&
-                location.value === initialLocationId &&
-                previousValue === initialDepartmentId &&
-                initialDepartmentId !== '0';
             const filtered = ready
-                ? allDepartments.filter(option =>
-                    availableIds.has(option.value) ||
-                    (keepPreviousAssignment && option.value === initialDepartmentId))
+                ? allDepartments.filter(option => availableIds.has(option.value))
                 : [];
 
             const placeholder = new Option(

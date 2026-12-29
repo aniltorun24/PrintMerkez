@@ -127,9 +127,17 @@ input:-webkit-autofill {
 .validation-summary-errors, .field-validation-error { color: var(--error-text); font-size: 12px; }
 .validation-summary-valid { display: none; }
 .actions { display: flex; gap: 12px; align-items: center; margin-top: 18px; }
-.printer-actions-cell { text-align:center; vertical-align:middle; }
+.assignment-actions, .printer-actions-cell { text-align:center; vertical-align:middle; }
+.assignment-dialog {
+    width: min(430px, calc(100% - 32px)); padding: 24px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 22%); overflow-wrap: anywhere;
+}
+.assignment-dialog::backdrop { background: rgb(10 16 32 / 55%); }
+.assignment-dialog h2, .assignment-dialog #delete-scope { margin-bottom: 14px; }
+.assignment-dialog .actions { justify-content: flex-end; }
 .printer-actions { display:inline-flex; align-items:center; justify-content:center; gap:6px; margin:0; white-space:nowrap; }
-.printer-actions .button { padding:6px 10px; min-height:30px; font-size:11px; line-height:16px; border-radius:5px; }
+.assignment-actions .button, .printer-actions .button { padding:6px 10px; min-height:30px; font-size:11px; line-height:16px; border-radius:5px; }
 .success { background: var(--success-bg); color: var(--success-text); padding: 12px 16px; border-radius: 7px; margin-bottom: 20px; }
 .pagination { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-top: 1px solid var(--line); }
 .pagination span { color: var(--muted); font-size: 12px; }

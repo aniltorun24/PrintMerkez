@@ -1,4 +1,5 @@
 using MailKit;
+using Microsoft.AspNetCore.DataProtection;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -7,8 +8,14 @@ namespace PrintMerkez.Web.Services;
 
 public sealed record DeliveryResult(NotificationState State,string? Detail=null);
 public interface IUsageMailSender { Task<DeliveryResult> SendAsync(UsageNotification notification,CancellationToken cancellationToken); }
-public sealed class UsageMailSender(IConfiguration config) : IUsageMailSender
+public sealed class UsageMailSender(IConfiguration config, IHostEnvironment? environment = null) : IUsageMailSender
 {
+    internal static SmtpClient CreateClient() => new()
+    {
+        Timeout = 15000,
+        SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13
+    };
+
     public async Task<DeliveryResult> SendAsync(UsageNotification n,CancellationToken cancellationToken)
     {
         var mode=config["Mail:Mode"]??"Preview";
@@ -23,16 +30,30 @@ public sealed class UsageMailSender(IConfiguration config) : IUsageMailSender
         if(from!.EndsWith(".invalid",StringComparison.OrdinalIgnoreCase)||n.RecipientEmail!.EndsWith(".invalid",StringComparison.OrdinalIgnoreCase))
             return new(NotificationState.Failed,"Örnek .invalid adreslerine gerçek gönderim yapılmaz.");
         if(security is not "StartTls" and not "SslOnConnect") return new(NotificationState.Failed,"SMTP güvenliği StartTls veya SslOnConnect olmalı.");
-        using var client=new SmtpClient { Timeout=15000, SslProtocols=System.Security.Authentication.SslProtocols.Tls12|System.Security.Authentication.SslProtocols.Tls13 };
+        var username=config["Mail:Username"];
+        var password=config["Mail:Password"];
+        if (!string.IsNullOrEmpty(config["Mail:ProtectedPassword"]))
+        {
+            if (!OperatingSystem.IsWindows() || environment?.IsDevelopment() != true || ServerDeployment.Enabled(config))
+                return new(NotificationState.Failed,"Yerel SMTP parolası bu ortamda kullanılamaz.");
+            try
+            {
+                password = LocalMailSetup.Protector(environment.ContentRootPath,config)
+                    .Unprotect(config["Mail:ProtectedPassword"]!);
+            }
+            catch (Exception)
+            {
+                return new(NotificationState.Failed,"Yerel SMTP parolası açılamadı. Kurulumu aynı Windows hesabıyla tekrarlayın.");
+            }
+        }
+        using var client=CreateClient();
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var token=timeout.Token;
         try
         {
             await client.ConnectAsync(host,port,security=="StartTls"?SecureSocketOptions.StartTls:SecureSocketOptions.SslOnConnect,token);
-            var username=config["Mail:Username"];
             if(!string.IsNullOrWhiteSpace(username))
             {
-                var password=config["Mail:Password"];
                 if(string.IsNullOrEmpty(password)) return new(NotificationState.Failed,"SMTP hesabının parolası yapılandırılmamış.");
                 await client.AuthenticateAsync(username,password,token);
             }

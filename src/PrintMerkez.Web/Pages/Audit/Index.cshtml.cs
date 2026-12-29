@@ -49,7 +49,7 @@ public class IndexModel(PrintDbContext db) : PageModel
     {
         "Name" => "Ad", "Model" => "Model", "IpAddress" => "IP adresi", "QueueName" => "Kuyruk adı",
         "LocationId" => "Lokasyon kimliği", "IsPlaceholder" => "Geçici ad", "IsActive" => "Aktif",
-        "Email" => "E-posta", "Role" => "Bildirim rolü", "Threshold" => "Aylık eşik", "ManagerUserId" => "Yönetici kimliği", "Period" => "Dönem", "Source" => "Kaynak", "Account" => "Baskı hesabı", "DisplayName" => "Ad soyad", "DepartmentId" => "Departman kimliği",
+        "Email" => "E-posta", "Role" => "Bildirim rolü", "Threshold" => "Baskı eşiği", "ManagerUserId" => "Yönetici kimliği", "Period" => "Dönem", "Source" => "Kaynak", "Account" => "Baskı hesabı", "DisplayName" => "Ad soyad", "DepartmentId" => "Departman kimliği",
         "PrinterId" => "Yazıcı kimliği", "EffectiveFromUtc" => "Başlangıç (Türkiye saati)",
         "MonochromeKurus" => "Siyah-beyaz (kuruş/yüz)", "ColorKurus" => "Renkli (kuruş/yüz)", _ => key
     };

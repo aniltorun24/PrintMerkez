@@ -10,7 +10,6 @@ namespace PrintMerkez.Web.Pages.Managers;
 public class IndexModel(PrintDbContext db) : PageModel
 {
     [BindProperty] public AssignmentInput Input { get; set; } = new();
-    public int? EditingId { get; private set; }
     public List<Department> Departments { get; private set; } = [];
     public List<Location> Locations { get; private set; } = [];
 
@@ -32,28 +31,31 @@ public class IndexModel(PrintDbContext db) : PageModel
             .Take(500).ToListAsync();
     }
 
-    public async Task<IActionResult> OnGetAsync(int? id)
+    public Task OnGetAsync() => LoadAsync();
+
+    public async Task<IActionResult> OnPostDeleteAsync(int assignmentId, int managerId, bool confirmed)
     {
-        EditingId = id;
-        await LoadAsync();
-        if (id.HasValue)
+        if (!confirmed || assignmentId <= 0 || managerId <= 0)
+            return BadRequest("Atamayı silmek için onay gerekli.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var assignment = await db.ManagerAssignments.SingleOrDefaultAsync(a =>
+            a.Id == assignmentId && a.ManagerUserId == managerId);
+        if (assignment is null)
         {
-            var assignment = await db.ManagerAssignments.FindAsync(id.Value);
-            if (assignment is null) return NotFound();
-            Input = new()
-            {
-                DepartmentId = assignment.DepartmentId,
-                LocationId = assignment.LocationId,
-                ManagerUserId = assignment.ManagerUserId,
-                IsActive = assignment.IsActive
-            };
+            TempData["AssignmentWarning"] = "Atama değişmiş veya daha önce silinmiş. Liste güncellendi.";
+            return RedirectToPage("Index");
         }
-        return Page();
+
+        db.ManagerAssignments.Remove(assignment);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        TempData["Success"] = "Yönetici ataması silindi. Kullanıcı hesabı ve rolü korundu.";
+        return RedirectToPage("Index");
     }
 
-    public async Task<IActionResult> OnPostAsync(int? id)
+    public async Task<IActionResult> OnPostAsync()
     {
-        EditingId = id;
         await LoadAsync();
 
         if (!Departments.Any(d => d.Id == Input.DepartmentId))
@@ -76,22 +78,18 @@ public class IndexModel(PrintDbContext db) : PageModel
 
         if (await db.ManagerAssignments.AnyAsync(a =>
                 a.DepartmentId == Input.DepartmentId &&
-                a.LocationId == Input.LocationId &&
-                (!id.HasValue || a.Id != id.Value)))
-            ModelState.AddModelError("", "Bu departman ve lokasyon için atama var. Mevcut kaydı düzenleyin.");
+                a.LocationId == Input.LocationId))
+            ModelState.AddModelError("", "Bu departman ve lokasyon için bir atama var. Yeni bir yönetici atamak için önce mevcut atamayı silin.");
 
         if (!ModelState.IsValid) return Page();
 
-        var assignmentToSave = id.HasValue
-            ? await db.ManagerAssignments.FindAsync(id.Value)
-            : new ManagerAssignment();
-        if (assignmentToSave is null) return NotFound();
-
-        assignmentToSave.DepartmentId = Input.DepartmentId;
-        assignmentToSave.LocationId = Input.LocationId;
-        assignmentToSave.ManagerUserId = Input.ManagerUserId;
-        assignmentToSave.IsActive = Input.IsActive;
-        if (!id.HasValue) db.ManagerAssignments.Add(assignmentToSave);
+        db.ManagerAssignments.Add(new ManagerAssignment
+        {
+            DepartmentId = Input.DepartmentId,
+            LocationId = Input.LocationId,
+            ManagerUserId = Input.ManagerUserId,
+            IsActive = Input.IsActive
+        });
 
         // Bildirim motoru OrganizationRole.Manager kontrol ettigi icin,
         // aktif bir alici atandiginda bu rol de ayni veritabani isleminde verilir.
